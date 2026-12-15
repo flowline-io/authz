@@ -34,7 +34,12 @@ func VerifyUpstream(style, secret string, h http.Header, body []byte, now time.T
 		style = "github_sha256"
 	}
 	if secret == "" {
-		return nil
+		// Only the explicit "none" style allows unsigned webhooks. Any other style
+		// without a configured secret would silently accept forged events.
+		if style == "none" {
+			return nil
+		}
+		return ErrBadSignature
 	}
 	switch style {
 	case "github_sha256":

@@ -11,6 +11,7 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 
+	"authz/internal/ent"
 	"authz/internal/ent/project"
 	"authz/internal/store"
 	"authz/pkg/iam/authn"
@@ -24,7 +25,9 @@ const (
 	LocalsProject   = "ac.project"
 	LocalsClientIP  = "ac.client_ip"
 	LocalsAnonCSRF  = "ac.anon_csrf"
-	anonCSRFCookie  = "authz_csrf"
+	// LocalsMustChangePassword is set when the signed-in user must change an initial password.
+	LocalsMustChangePassword = "ac.must_change_password"
+	anonCSRFCookie           = "authz_csrf"
 )
 
 var trustedHeaders = []string{"Remote-User", "Remote-Groups", "Remote-Name", "Remote-Email"}
@@ -82,14 +85,33 @@ func Session(a *App, required bool, loginPath string) fiber.Handler {
 			s, id, err := a.Sessions.Get(c.Context(), tok)
 			if err == nil && s != nil {
 				// Sessions become invalid immediately after the user is disabled/locked
-				if u, uerr := a.IAM.GetUser(c.Context(), parseUUID(s.UserID)); uerr == nil && string(u.Status) != "active" {
-					_, _ = a.Sessions.RevokeAll(c.Context(), s.UserID)
+				u, uerr := a.IAM.GetUser(c.Context(), parseUUID(s.UserID))
+				if uerr != nil && ent.IsNotFound(uerr) {
+					// The user was deleted: the session must not remain valid.
+					_ = a.Sessions.Destroy(c.Context(), tok)
 					s = nil
+				} else if uerr == nil {
+					if string(u.Status) != "active" {
+						_, _ = a.Sessions.RevokeAll(c.Context(), s.UserID)
+						s = nil
+					} else {
+						// Use current group membership and scope so that revoking a group
+						// (for example super_admins) takes effect without waiting for re-login.
+						s.Groups = store.GroupSlugs(u)
+						s.UserScope = string(u.UserScope)
+						s.Username = u.Username
+						if u.MustChangePassword {
+							c.Locals(LocalsMustChangePassword, true)
+						}
+					}
 				}
 				if s != nil {
 					c.Locals(LocalsSession, s)
 					c.Locals(LocalsSessionID, id)
 					c.Locals(LocalsToken, tok)
+					if must, _ := c.Locals(LocalsMustChangePassword).(bool); must && !passwordChangeAllowed(c) {
+						return passwordChangeRequired(c)
+					}
 					return c.Next()
 				}
 			}
@@ -200,6 +222,33 @@ func ProjectToken(a *App) fiber.Handler {
 	}
 }
 
+// auditQuerySecrets are query parameter names whose values must not be stored in audit logs
+// (password-reset tokens, OAuth authorization codes, OIDC state/nonce, and similar).
+func redactQuery(q string) string {
+	if q == "" {
+		return q
+	}
+	vals, err := url.ParseQuery(q)
+	if err != nil {
+		return "[unparseable query]"
+	}
+	changed := false
+	for k := range vals {
+		lk := strings.ToLower(k)
+		if lk == "code" || lk == "state" || lk == "nonce" || lk == "id_token_hint" || strings.Contains(lk, "token") ||
+			strings.Contains(lk, "secret") || strings.Contains(lk, "password") || strings.Contains(lk, "key") {
+			for i := range vals[k] {
+				vals[k][i] = "[REDACTED]"
+			}
+			changed = true
+		}
+	}
+	if !changed {
+		return q
+	}
+	return vals.Encode()
+}
+
 // Audit records request latency and status code.
 func Audit(a *App) fiber.Handler {
 	return func(c fiber.Ctx) error {
@@ -237,8 +286,32 @@ func Audit(a *App) fiber.Handler {
 		if rule, ok := c.Locals("ac.rule_id").(string); ok {
 			e.MatchedRuleID = rule
 		}
-		e.Summary = map[string]any{"query": string(c.Request().URI().QueryString())}
+		e.Summary = map[string]any{"query": redactQuery(string(c.Request().URI().QueryString()))}
 		a.Audit.Write(e)
 		return err
 	}
+}
+
+// passwordChangeAllowed lists paths reachable while a password change is required.
+func passwordChangeAllowed(c fiber.Ctx) bool {
+	switch c.Path() {
+	case "/portal/security", "/portal/security/", "/portal/security/password", "/portal/logout":
+		return true
+	}
+	return strings.HasPrefix(c.Path(), "/static/")
+}
+
+// passwordChangeRequired blocks a request until the initial password is changed.
+// Browser page navigations under /portal and /admin are redirected to the security page;
+// API-style routes, gateway subrequests, and HTMX requests get a 403 JSON response instead.
+func passwordChangeRequired(c fiber.Ctx) error {
+	path := c.Path()
+	page := strings.HasPrefix(path, "/portal/") || strings.HasPrefix(path, "/admin") || path == "/oauth2/authorize"
+	if c.Method() == fiber.MethodGet && page && c.Get("HX-Request") != "true" && strings.Contains(c.Get("Accept"), "text/html") {
+		return c.Redirect().To("/portal/security?err=" + url.QueryEscape("You must change your password before continuing"))
+	}
+	if c.Get("HX-Request") == "true" {
+		c.Set("HX-Redirect", "/portal/security")
+	}
+	return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "password_change_required"})
 }

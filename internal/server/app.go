@@ -66,6 +66,12 @@ func New(ctx context.Context, cfg *config.Config, st *store.Store, kr *auth.Keyr
 	if cfg.Notify.WebhookURL != "" {
 		targets = append(targets, notify.NewWebhook(cfg.Notify.WebhookURL))
 	}
+	if cfg.Notify.SMTPHost != "" && cfg.Notify.SMTPFrom != "" && len(cfg.Notify.SMTPTo) > 0 {
+		targets = append(targets, notify.NewSMTP(notify.SMTPConfig{
+			Host: cfg.Notify.SMTPHost, Port: cfg.Notify.SMTPPort, Username: cfg.Notify.SMTPUsername,
+			Password: cfg.Notify.SMTPPassword, From: cfg.Notify.SMTPFrom, To: cfg.Notify.SMTPTo, TLS: cfg.Notify.SMTPTLS,
+		}))
+	}
 	a.Notify = notify.NewMulti(nil, targets...)
 
 	refresher := &auth.OAuth2Refresher{Resolve: a.resolveOAuthConfig}

@@ -44,7 +44,8 @@ func (h *Proxy) BuildTarget(ctx context.Context, row *ent.Connection) (*httpx.Ta
 		BaseURL: strings.TrimRight(prov.BaseURL, "/"), StripPrefix: prov.StripPathPrefix,
 		AuthType: string(prov.AuthType), AuthConfig: ac, AllowedHosts: prov.AllowedHosts,
 		Status: string(row.Status), Credential: creds, ConnQPS: prov.RateLimitQPS,
-		Refreshable: prov.AuthType == "oauth2" && creds.RefreshToken != "",
+		Refreshable:   prov.AuthType == "oauth2" && creds.RefreshToken != "",
+		StreamRequest: prov.StreamRequest,
 	}, nil
 }
 
@@ -97,11 +98,42 @@ func (h *Proxy) resolve(ctx context.Context, kind, slug string) (*resolved, erro
 
 // Execute runs one proxy call (shared by HTTP proxy and Playground).
 func (h *Proxy) Execute(ctx context.Context, projectID, kind, slug string, req *httpx.Request) (*httpx.Response, string, error) {
-	a := h.App
 	r, err := h.resolve(ctx, kind, slug)
 	if err != nil {
 		return nil, "", err
 	}
+	return h.executeResolved(ctx, projectID, r, req)
+}
+
+// streamTarget reports whether the resolved target uses stream_request passthrough.
+func (r *resolved) streamTarget() bool {
+	if r.kind == "connection" {
+		return false
+	}
+	for _, m := range r.members {
+		if m.StreamRequest {
+			return true
+		}
+	}
+	return false
+}
+
+// StreamsRequest reports whether requests to kind/slug should stream the request body.
+// Unknown targets return false so the normal buffered path produces the usual error.
+func (h *Proxy) StreamsRequest(ctx context.Context, kind, slug string) bool {
+	r, err := h.resolve(ctx, kind, slug)
+	if err != nil {
+		return false
+	}
+	if r.kind == "connection" {
+		t, err := h.BuildTarget(ctx, r.conn)
+		return err == nil && t.StreamRequest
+	}
+	return r.streamTarget()
+}
+
+func (h *Proxy) executeResolved(ctx context.Context, projectID string, r *resolved, req *httpx.Request) (*httpx.Response, string, error) {
+	a := h.App
 	binding, err := a.Store.Ent.ProjectBinding.Query().Where(
 		projectbinding.ProjectIDEQ(projectID),
 		projectbinding.TargetTypeEQ(projectbinding.TargetType(r.kind)),
@@ -159,7 +191,17 @@ func (h *Proxy) Handle(c fiber.Ctx) error {
 	})
 	req := &httpx.Request{
 		Method: c.Method(), Path: "/" + strings.TrimPrefix(path, "/"), RawQuery: string(c.Request().URI().QueryString()),
-		Header: hdr, Body: append([]byte(nil), c.Body()...),
+		Header: hdr,
+	}
+	if stream := c.Request().BodyStream(); stream != nil && h.StreamsRequest(c.Context(), kind, slug) {
+		// stream_request: pass the request body through without buffering it in memory.
+		req.BodyReader = stream
+		req.BodyLength = int64(c.Request().Header.ContentLength())
+		if c.Request().Header.ContentLength() < 0 {
+			req.BodyLength = -1
+		}
+	} else {
+		req.Body = append([]byte(nil), c.Body()...)
 	}
 	resp, _, err := h.Execute(c.Context(), p.ID, kind, slug, req)
 	if err != nil {

@@ -77,7 +77,10 @@ func rewrapAll(ctx context.Context, d *runtimeDeps, cipher *store.Cipher) (int, 
 		}
 		n++
 	}
-	apps, _ := d.store.Ent.App.Query().All(ctx)
+	apps, err := d.store.Ent.App.Query().All(ctx)
+	if err != nil {
+		return n, err
+	}
 	for _, r := range apps {
 		if len(r.EncryptedSecrets) == 0 || r.KeyVersion == cur {
 			continue
@@ -86,10 +89,15 @@ func rewrapAll(ctx context.Context, d *runtimeDeps, cipher *store.Cipher) (int, 
 		if err != nil {
 			return n, err
 		}
-		_ = d.store.Ent.App.UpdateOneID(r.ID).SetEncryptedSecrets(env.Ciphertext).SetDekEncrypted(env.EncryptedDEK).SetKeyVersion(env.KeyVersion).Exec(ctx)
+		if err := d.store.Ent.App.UpdateOneID(r.ID).SetEncryptedSecrets(env.Ciphertext).SetDekEncrypted(env.EncryptedDEK).SetKeyVersion(env.KeyVersion).Exec(ctx); err != nil {
+			return n, fmt.Errorf("app %s: %w", r.Slug, err)
+		}
 		n++
 	}
-	users, _ := d.store.Ent.User.Query().All(ctx)
+	users, err := d.store.Ent.User.Query().All(ctx)
+	if err != nil {
+		return n, err
+	}
 	for _, r := range users {
 		if len(r.TotpSecretEncrypted) == 0 || r.KeyVersion == cur {
 			continue
@@ -98,7 +106,71 @@ func rewrapAll(ctx context.Context, d *runtimeDeps, cipher *store.Cipher) (int, 
 		if err != nil {
 			return n, err
 		}
-		_ = d.store.Ent.User.UpdateOneID(r.ID).SetTotpSecretEncrypted(env.Ciphertext).SetDekEncrypted(env.EncryptedDEK).SetKeyVersion(env.KeyVersion).Exec(ctx)
+		if err := d.store.Ent.User.UpdateOneID(r.ID).SetTotpSecretEncrypted(env.Ciphertext).SetDekEncrypted(env.EncryptedDEK).SetKeyVersion(env.KeyVersion).Exec(ctx); err != nil {
+			return n, fmt.Errorf("user %s: %w", r.Username, err)
+		}
+		n++
+	}
+	m, err := rewrapIdentitySecrets(ctx, d, rewrap, cur)
+	n += m
+	if err != nil {
+		return n, err
+	}
+	return n, nil
+}
+
+// rewrapIdentitySecrets rewraps project webhook secrets, OIDC client secrets, and OIDC signing keys.
+func rewrapIdentitySecrets(ctx context.Context, d *runtimeDeps, rewrap func(id string, ct, dek []byte, kv int) (*auth.Envelope, error), cur int) (int, error) {
+	n := 0
+	projects, err := d.store.Ent.Project.Query().All(ctx)
+	if err != nil {
+		return n, err
+	}
+	for _, r := range projects {
+		if len(r.WebhookSigningSecretEncrypted) == 0 || r.KeyVersion == cur {
+			continue
+		}
+		env, err := rewrap(r.ID, r.WebhookSigningSecretEncrypted, r.DekEncrypted, r.KeyVersion)
+		if err != nil {
+			return n, fmt.Errorf("project %s: %w", r.ID, err)
+		}
+		if err := d.store.Ent.Project.UpdateOneID(r.ID).SetWebhookSigningSecretEncrypted(env.Ciphertext).SetDekEncrypted(env.EncryptedDEK).SetKeyVersion(env.KeyVersion).Exec(ctx); err != nil {
+			return n, err
+		}
+		n++
+	}
+	clients, err := d.store.Ent.OIDCClient.Query().All(ctx)
+	if err != nil {
+		return n, err
+	}
+	for _, r := range clients {
+		if len(r.ClientSecretEncrypted) == 0 || r.KeyVersion == cur {
+			continue
+		}
+		env, err := rewrap(r.ID.String(), r.ClientSecretEncrypted, r.DekEncrypted, r.KeyVersion)
+		if err != nil {
+			return n, fmt.Errorf("oidc client %s: %w", r.ClientID, err)
+		}
+		if err := d.store.Ent.OIDCClient.UpdateOneID(r.ID).SetClientSecretEncrypted(env.Ciphertext).SetDekEncrypted(env.EncryptedDEK).SetKeyVersion(env.KeyVersion).Exec(ctx); err != nil {
+			return n, err
+		}
+		n++
+	}
+	signingKeys, err := d.store.Ent.SigningKey.Query().All(ctx)
+	if err != nil {
+		return n, err
+	}
+	for _, r := range signingKeys {
+		if len(r.PrivateKeyEncrypted) == 0 || r.KeyVersion == cur {
+			continue
+		}
+		env, err := rewrap(r.ID, r.PrivateKeyEncrypted, r.DekEncrypted, r.KeyVersion)
+		if err != nil {
+			return n, fmt.Errorf("signing key %s: %w", r.ID, err)
+		}
+		if err := d.store.Ent.SigningKey.UpdateOneID(r.ID).SetPrivateKeyEncrypted(env.Ciphertext).SetDekEncrypted(env.EncryptedDEK).SetKeyVersion(env.KeyVersion).Exec(ctx); err != nil {
+			return n, err
+		}
 		n++
 	}
 	return n, nil

@@ -373,6 +373,11 @@ func (h *Portal) WebAuthnRegisterBegin(c fiber.Ctx) error {
 	if s == nil {
 		return JSON(c, 401, fiber.Map{"error": "unauthenticated"})
 	}
+	if need, err := h.needsStepUpForFactors(c, s); err != nil {
+		return err
+	} else if need {
+		return JSON(c, 403, fiber.Map{"error": "two-factor step-up required before managing passkeys"})
+	}
 	wu, _, err := h.waUser(c, s)
 	if err != nil {
 		return err
@@ -393,6 +398,11 @@ func (h *Portal) WebAuthnRegisterFinish(c fiber.Ctx) error {
 	s := h.state(c)
 	if s == nil {
 		return JSON(c, 401, fiber.Map{"error": "unauthenticated"})
+	}
+	if need, err := h.needsStepUpForFactors(c, s); err != nil {
+		return err
+	} else if need {
+		return JSON(c, 403, fiber.Map{"error": "two-factor step-up required before managing passkeys"})
 	}
 	raw, err := a.Store.Redis.TakeKV(c.Context(), "wa:reg:"+s.UserID)
 	if err != nil || raw == nil {
@@ -513,16 +523,50 @@ func (h *Portal) ChangePassword(c fiber.Ctx) error {
 		return c.Redirect().To("/portal/security?err=" + queryEscape("Current password is incorrect or the new password is shorter than 12 characters"))
 	}
 	hash, _ := authn.HashPassword(pw)
-	if err := a.Store.Ent.User.UpdateOneID(u.ID).SetPasswordHash(hash).Exec(c.Context()); err != nil {
+	if err := a.Store.Ent.User.UpdateOneID(u.ID).SetPasswordHash(hash).SetMustChangePassword(false).Exec(c.Context()); err != nil {
 		return err
+	}
+	// Sign out other sessions so a stolen session cannot survive a password change.
+	if all, err := a.Sessions.ListByUser(c.Context(), s.UserID); err == nil {
+		for id := range all {
+			if id != h.sid(c) {
+				_ = a.Sessions.DestroyByID(c.Context(), s.UserID, id)
+			}
+		}
 	}
 	h.audit(c, "password_changed", s, s.Username, 200)
 	return c.Redirect().To("/portal/security?ok=" + queryEscape("Password changed"))
 }
 
+// needsStepUpForFactors reports whether managing second factors requires step-up first:
+// the account already has a second factor, but this session has only completed 1FA.
+// Without this check, a password-only session could remove or replace the user's 2FA.
+func (h *Portal) needsStepUpForFactors(c fiber.Ctx, s *session.SessionState) (bool, error) {
+	if s.AuthenticationLevel >= session.LevelTwoFactor {
+		return false, nil
+	}
+	u, err := h.App.IAM.GetUser(c.Context(), mustUUID(s.UserID))
+	if err != nil {
+		return false, err
+	}
+	if u.MfaEnabled {
+		return true, nil
+	}
+	n, err := h.App.Store.Ent.WebauthnCredential.Query().Where(webauthncredential.UserIDEQ(u.ID)).Count(c.Context())
+	if err != nil {
+		return false, err
+	}
+	return n > 0, nil
+}
+
 func (h *Portal) TOTPBegin(c fiber.Ctx) error {
 	a := h.App
 	s := h.state(c)
+	if need, err := h.needsStepUpForFactors(c, s); err != nil {
+		return err
+	} else if need {
+		return c.Redirect().To("/portal/2fa?rd=" + queryEscape("/portal/security"))
+	}
 	secret, err := authn.GenerateTOTPSecret()
 	if err != nil {
 		return err
@@ -534,6 +578,11 @@ func (h *Portal) TOTPBegin(c fiber.Ctx) error {
 func (h *Portal) TOTPConfirm(c fiber.Ctx) error {
 	a := h.App
 	s := h.state(c)
+	if need, err := h.needsStepUpForFactors(c, s); err != nil {
+		return err
+	} else if need {
+		return c.Redirect().To("/portal/2fa?rd=" + queryEscape("/portal/security"))
+	}
 	pending, _ := a.Store.Redis.Client.Get(c.Context(), a.Store.Redis.Prefix+"kv:totp:pending:"+s.UserID).Result()
 	if pending == "" {
 		return c.Redirect().To("/portal/security?err=" + queryEscape("Binding session has expired"))
@@ -565,6 +614,11 @@ func (h *Portal) TOTPConfirm(c fiber.Ctx) error {
 func (h *Portal) TOTPDisable(c fiber.Ctx) error {
 	a := h.App
 	s := h.state(c)
+	if need, err := h.needsStepUpForFactors(c, s); err != nil {
+		return err
+	} else if need {
+		return c.Redirect().To("/portal/2fa?rd=" + queryEscape("/portal/security"))
+	}
 	u, err := a.IAM.GetUser(c.Context(), mustUUID(s.UserID))
 	if err != nil {
 		return err
@@ -579,6 +633,11 @@ func (h *Portal) TOTPDisable(c fiber.Ctx) error {
 func (h *Portal) PasskeyDelete(c fiber.Ctx) error {
 	a := h.App
 	s := h.state(c)
+	if need, err := h.needsStepUpForFactors(c, s); err != nil {
+		return err
+	} else if need {
+		return c.Redirect().To("/portal/2fa?rd=" + queryEscape("/portal/security"))
+	}
 	id, err := uuid.Parse(c.Params("id"))
 	if err != nil {
 		return c.Redirect().To("/portal/security")

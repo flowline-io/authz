@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -47,6 +48,9 @@ type Target struct {
 	Credential   auth.Credentials
 	ConnQPS      int
 	Refreshable  bool
+	// StreamRequest marks providers configured for large-file streaming passthrough:
+	// no overall request timeout on the response body, and no pool failover.
+	StreamRequest bool
 }
 
 // Request is a proxy request.
@@ -59,6 +63,11 @@ type Request struct {
 	ProjectID string
 	TargetID  string
 	ProjQPS   int
+	// BodyReader, when non-nil, is streamed to the upstream instead of Body (stream_request providers).
+	// It can be read only once, so requests carrying it are never retried or failed over.
+	BodyReader io.Reader
+	// BodyLength is the length of BodyReader when known, otherwise -1.
+	BodyLength int64
 }
 
 // Response is a streaming proxy response; callers must Close.
@@ -84,13 +93,17 @@ var (
 
 // Engine is the proxy engine.
 type Engine struct {
-	client   *resty.Client
-	guard    *SSRFGuard
-	tokens   *auth.TokenManager
-	limiter  RateLimiter
-	cooldown Cooldown
-	rr       sync.Map // pool -> *atomic.Uint64
-	CoolFor  time.Duration
+	client *resty.Client
+	// streamClient is used for stream_request providers: no overall timeout (which would cut
+	// long downloads), only dial/TLS/response-header timeouts.
+	streamClient *resty.Client
+	timeout      time.Duration
+	guard        *SSRFGuard
+	tokens       *auth.TokenManager
+	limiter      RateLimiter
+	cooldown     Cooldown
+	rr           sync.Map // pool -> *atomic.Uint64
+	CoolFor      time.Duration
 }
 
 type Options struct {
@@ -123,11 +136,46 @@ func NewEngine(o Options) *Engine {
 	if guard == nil {
 		guard = NewSSRFGuard(false, false)
 	}
-	return &Engine{client: client, guard: guard, tokens: o.Tokens, limiter: o.Limiter, cooldown: o.Cooldown, CoolFor: 30 * time.Second}
+	e := &Engine{client: client, guard: guard, tokens: o.Tokens, limiter: o.Limiter, cooldown: o.Cooldown, CoolFor: 30 * time.Second, timeout: timeout}
+	e.installDialGuard(client, false)
+	stream := resty.New().SetLoggerWarnLevel(false)
+	if o.EgressProxyURL != "" {
+		stream.SetProxy(o.EgressProxyURL)
+	}
+	stream.SetRedirectPolicy(resty.RedirectNoPolicy())
+	e.installDialGuard(stream, true)
+	e.streamClient = stream
+	return e
+}
+
+// installDialGuard pins DNS resolution at dial time so a DNS answer that changes between
+// the SSRF check and the connection (DNS rebinding) cannot reach a restricted address.
+// For the streaming client it also bounds waiting for response headers by the proxy timeout.
+func (e *Engine) installDialGuard(c *resty.Client, streaming bool) {
+	tr, err := c.HTTPTransport()
+	if err != nil || tr == nil {
+		return
+	}
+	base := tr.DialContext
+	if base == nil {
+		base = (&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}).DialContext
+	}
+	tr.DialContext = e.guard.dialContext(base, tr)
+	if streaming {
+		tr.ResponseHeaderTimeout = e.timeout
+	}
 }
 
 // Close releases connections.
-func (e *Engine) Close() error { return e.client.Close() }
+func (e *Engine) Close() error {
+	err := e.client.Close()
+	if e.streamClient != nil {
+		if serr := e.streamClient.Close(); err == nil {
+			err = serr
+		}
+	}
+	return err
+}
 
 // Guard returns the SSRF checker.
 func (e *Engine) Guard() *SSRFGuard { return e.guard }
@@ -170,7 +218,11 @@ func (e *Engine) doOnce(ctx context.Context, req *Request, t *Target, cred auth.
 	if err := e.guard.CheckURL(ctx, u, t.AllowedHosts); err != nil {
 		return nil, err
 	}
-	r := e.client.R().SetContext(ctx).SetResponseDoNotParse(true)
+	client := e.client
+	if t.StreamRequest && e.streamClient != nil {
+		client = e.streamClient
+	}
+	r := client.R().SetContext(ctx).SetResponseDoNotParse(true)
 	hdr := FilterRequestHeaders(req.Header)
 	for k, vs := range hdr {
 		for _, v := range vs {
@@ -187,7 +239,12 @@ func (e *Engine) doOnce(ctx context.Context, req *Request, t *Target, cred auth.
 			AccessToken: cred.AccessToken, APIKey: cred.APIKey, Username: cred.Username, Password: cred.Password,
 		})
 	}
-	if len(req.Body) > 0 {
+	if req.BodyReader != nil {
+		r.SetBody(req.BodyReader)
+		if req.BodyLength >= 0 {
+			r.SetContentLength(req.BodyLength)
+		}
+	} else if len(req.Body) > 0 {
 		r.SetBody(bytes.NewReader(req.Body))
 	}
 	resp, err := r.Execute(req.Method, u.String())
@@ -200,7 +257,8 @@ func (e *Engine) doOnce(ctx context.Context, req *Request, t *Target, cred auth.
 		if loc := raw.Header.Get("Location"); loc != "" {
 			if lu, perr := url.Parse(loc); perr == nil {
 				abs := u.ResolveReference(lu)
-				if cerr := e.guard.CheckURL(ctx, abs, nil); cerr != nil && len(t.AllowedHosts) == 0 {
+				// Apply the same allowed_hosts and private-address rules as the original request.
+				if cerr := e.guard.CheckURL(ctx, abs, t.AllowedHosts); cerr != nil {
 					raw.Body.Close()
 					return nil, cerr
 				}
@@ -237,7 +295,8 @@ func (e *Engine) DoConnection(ctx context.Context, req *Request, t *Target) (*Re
 	if err != nil {
 		return nil, err
 	}
-	if resp.StatusCode == http.StatusUnauthorized && t.Refreshable && e.tokens != nil {
+	// A streamed request body has already been consumed and cannot be replayed.
+	if resp.StatusCode == http.StatusUnauthorized && t.Refreshable && e.tokens != nil && req.BodyReader == nil {
 		nc, rerr := e.tokens.ForceRefresh(ctx, t.ConnectionID, cred.AccessToken)
 		if rerr != nil {
 			return resp, nil
@@ -292,12 +351,23 @@ func (e *Engine) DoPool(ctx context.Context, req *Request, pool, strategy string
 		}
 		attempts++
 		resp, err := e.doOnce(ctx, req, t, cred)
-		if err == nil && resp.StatusCode == http.StatusUnauthorized && t.Refreshable && e.tokens != nil {
+		if err == nil && resp.StatusCode == http.StatusUnauthorized && t.Refreshable && e.tokens != nil && req.BodyReader == nil {
 			if nc, rerr := e.tokens.ForceRefresh(ctx, t.ConnectionID, cred.AccessToken); rerr == nil {
 				resp.Close()
 				attempts++
 				resp, err = e.doOnce(ctx, req, t, *nc)
 			}
+		}
+		// A streamed request body cannot be replayed on another member.
+		if t.StreamRequest || req.BodyReader != nil {
+			if err != nil {
+				return nil, err
+			}
+			resp.Attempts = attempts
+			if last != nil {
+				last.Close()
+			}
+			return resp, nil
 		}
 		if err != nil {
 			lastErr = err

@@ -94,6 +94,15 @@ type OIDCConfig struct {
 
 type NotifyConfig struct {
 	WebhookURL string `mapstructure:"webhook_url"`
+	// SMTP email channel; enabled when smtp_host, smtp_from and smtp_to are set.
+	// Prefer AUTHZ_NOTIFY_SMTP_PASSWORD over writing the password in the config file.
+	SMTPHost     string   `mapstructure:"smtp_host"`
+	SMTPPort     int      `mapstructure:"smtp_port"`
+	SMTPUsername string   `mapstructure:"smtp_username"`
+	SMTPPassword string   `mapstructure:"smtp_password"`
+	SMTPFrom     string   `mapstructure:"smtp_from"`
+	SMTPTo       []string `mapstructure:"smtp_to"`
+	SMTPTLS      string   `mapstructure:"smtp_tls"` // starttls (default) | tls | none
 }
 
 // Default returns the default config.
@@ -203,6 +212,11 @@ func (c *Config) Validate() error {
 	}
 	if c.Redis.Addr == "" {
 		return errors.New("config: redis.addr must not be empty")
+	}
+	switch c.Notify.SMTPTLS {
+	case "", "starttls", "tls", "none":
+	default:
+		return errors.New("config: notify.smtp_tls must be starttls, tls, or none")
 	}
 	if c.Security.KEKVersion <= 0 {
 		c.Security.KEKVersion = 1

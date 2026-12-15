@@ -63,3 +63,12 @@ oidc:
 
 notify:
   webhook_url: ""
+  # Optional SMTP email channel (enabled when smtp_host, smtp_from and smtp_to are set).
+  # smtp_tls: starttls (default) | tls | none. Prefer env AUTHZ_NOTIFY_SMTP_PASSWORD for the password.
+  smtp_host: ""
+  smtp_port: 587
+  smtp_username: ""
+  smtp_password: ""
+  smtp_from: ""
+  smtp_to: []
+  smtp_tls: "starttls"

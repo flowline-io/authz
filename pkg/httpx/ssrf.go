@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"net/netip"
 	"net/url"
 	"path"
@@ -168,4 +169,74 @@ func (g *SSRFGuard) CheckURL(ctx context.Context, u *url.URL, allowedHosts []str
 		}
 	}
 	return nil
+}
+
+// dialContext wraps a dialer so the address actually connected to is validated.
+// The host is resolved here and only a checked IP is dialed, which closes the gap between
+// CheckURL and the connection. When the transport sends the request through an egress proxy,
+// the dial target is the proxy itself (operator configuration) and is not checked.
+func (g *SSRFGuard) dialContext(base func(context.Context, string, string) (net.Conn, error), tr *http.Transport) func(context.Context, string, string) (net.Conn, error) {
+	return func(ctx context.Context, network, addr string) (net.Conn, error) {
+		host, port, err := net.SplitHostPort(addr)
+		if err != nil {
+			return nil, fmt.Errorf("%w: invalid dial address", ErrSSRF)
+		}
+		if g.AllowPrivate || dialsProxy(tr, host, port) {
+			return base(ctx, network, addr)
+		}
+		var addrs []netip.Addr
+		if ip, err := netip.ParseAddr(host); err == nil {
+			addrs = []netip.Addr{ip}
+		} else {
+			r := g.Resolver
+			if r == nil {
+				r = net.DefaultResolver
+			}
+			addrs, err = r.LookupNetIP(ctx, "ip", host)
+			if err != nil {
+				return nil, fmt.Errorf("%w: DNS resolution failed: %v", ErrSSRF, err)
+			}
+		}
+		var lastErr error
+		for _, a := range addrs {
+			if IsBlockedIP(a) {
+				return nil, fmt.Errorf("%w: %s resolves to a restricted address %s", ErrSSRF, host, a)
+			}
+		}
+		for _, a := range addrs {
+			conn, derr := base(ctx, network, net.JoinHostPort(a.Unmap().String(), port))
+			if derr == nil {
+				return conn, nil
+			}
+			lastErr = derr
+		}
+		if lastErr == nil {
+			lastErr = fmt.Errorf("%w: %s has no addresses", ErrSSRF, host)
+		}
+		return nil, lastErr
+	}
+}
+
+// dialsProxy reports whether addr is the configured egress proxy rather than the upstream.
+func dialsProxy(tr *http.Transport, host, port string) bool {
+	if tr == nil || tr.Proxy == nil {
+		return false
+	}
+	for _, scheme := range []string{"https", "http"} {
+		pu, err := tr.Proxy(&http.Request{URL: &url.URL{Scheme: scheme, Host: net.JoinHostPort(host, port)}})
+		if err != nil || pu == nil {
+			continue
+		}
+		pp := pu.Port()
+		if pp == "" {
+			pp = "80"
+			if pu.Scheme == "https" {
+				pp = "443"
+			}
+		}
+		if strings.EqualFold(pu.Hostname(), host) && pp == port {
+			return true
+		}
+	}
+	return false
 }

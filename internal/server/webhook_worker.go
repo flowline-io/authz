@@ -24,7 +24,11 @@ func (a *App) RunWebhookWorker(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	client := &http.Client{Timeout: 10 * time.Second}
+	// Do not follow redirects: a subscriber endpoint must not be able to bounce a signed
+	// delivery (and its body) to another host, including internal addresses.
+	client := &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
 	go func() {
 		for {
 			select {
@@ -75,7 +79,11 @@ func (a *App) handleInbound(ctx context.Context, client *http.Client, m *message
 			continue
 		}
 		cid := connID
-		_, _ = a.Webhooks.RecordEvent(ctx, store.EventRecord{EventID: in.EventID, AppID: uuid.MustParse(in.AppID), ConnectionID: &cid,
+		appID, err := uuid.Parse(in.AppID)
+		if err != nil {
+			return
+		}
+		_, _ = a.Webhooks.RecordEvent(ctx, store.EventRecord{EventID: in.EventID, AppID: appID, ConnectionID: &cid,
 			ProjectID: s.ProjectID, EventType: in.EventType, ExternalAccountID: in.ExternalAccountID, Payload: in.Payload,
 			ForwardURL: s.ForwardURL, Status: webhookevent.DeliveryStatusPending})
 		a.deliver(ctx, client, in, s.ProjectID, s.ForwardURL)

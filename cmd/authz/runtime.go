@@ -2,6 +2,9 @@ package main
 
 import (
 	"context"
+	"fmt"
+	"os"
+	"strconv"
 
 	"authz/internal/server"
 	"authz/internal/store"
@@ -35,6 +38,27 @@ func openRuntime(ctx context.Context, cfg *config.Config, withApp bool) (*runtim
 	kr, err := auth.NewKeyring(cfg.Security.KEKVersion, kek)
 	if err != nil {
 		return nil, err
+	}
+	// Optional previous KEK, used only to decrypt records that have not been rewrapped yet.
+	if prev := os.Getenv("AUTHZ_KEK_PREVIOUS"); prev != "" {
+		prevKey, err := auth.ParseKEK(prev)
+		if err != nil {
+			return nil, err
+		}
+		ver := cfg.Security.KEKVersion - 1
+		if v := os.Getenv("AUTHZ_KEK_PREVIOUS_VERSION"); v != "" {
+			n, err := strconv.Atoi(v)
+			if err != nil || n <= 0 {
+				return nil, fmt.Errorf("AUTHZ_KEK_PREVIOUS_VERSION must be a positive integer")
+			}
+			ver = n
+		}
+		if ver <= 0 || ver == kr.CurrentVersion() {
+			return nil, fmt.Errorf("AUTHZ_KEK_PREVIOUS_VERSION must differ from the current KEK version")
+		}
+		if err := kr.AddKey(ver, prevKey); err != nil {
+			return nil, err
+		}
 	}
 	d := &runtimeDeps{cfg: cfg, store: st, keys: kr}
 	if withApp {

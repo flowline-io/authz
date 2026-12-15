@@ -17,10 +17,14 @@ func NewFiber(a *App) *fiber.App {
 		limit = 64
 	}
 	f := fiber.New(fiber.Config{
-		AppName:      "authz",
-		BodyLimit:    limit * 1024 * 1024,
-		ReadTimeout:  60 * time.Second,
-		WriteTimeout: 0, // allow streaming responses
+		AppName:   "authz",
+		BodyLimit: limit * 1024 * 1024,
+		// Request bodies are left on the connection stream so the proxy can pass large
+		// uploads through for stream_request providers. Handlers that read the body
+		// (Body, FormValue, binders) still buffer it within BodyLimit.
+		StreamRequestBody: true,
+		ReadTimeout:       60 * time.Second,
+		WriteTimeout:      0, // allow streaming responses
 		ErrorHandler: func(c fiber.Ctx, err error) error {
 			code := fiber.StatusInternalServerError
 			if e, ok := err.(*fiber.Error); ok {

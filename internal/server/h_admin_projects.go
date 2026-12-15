@@ -201,7 +201,7 @@ func (h *Admin) Users(c fiber.Ctx) error {
 			Actions: []viewmodel.Action{
 				{Label: "Force logout", URL: "/admin/users/" + u.ID.String() + "/kick", Kind: "secondary"},
 				{Label: "Disable", URL: "/admin/users/" + u.ID.String() + "/disable", Kind: "danger"},
-				{Label: "Enabled", URL: "/admin/users/" + u.ID.String() + "/enable", Kind: "secondary"},
+				{Label: "Enable", URL: "/admin/users/" + u.ID.String() + "/enable", Kind: "secondary"},
 			},
 		})
 	}
