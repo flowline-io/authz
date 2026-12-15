@@ -31,21 +31,21 @@ func (h *Admin) Apps(c fiber.Ctx) error {
 		return err
 	}
 	ext := strings.TrimRight(a.Cfg.Server.ExternalURL, "/")
-	p := viewmodel.ResourcePage{Page: page(a, c, "应用 Apps", "apps"),
-		Columns: []string{"Slug", "Provider", "Client ID", "Callback URL", "Webhook URL", "密钥"},
-		Note:    "client_secret 与 webhook_secret 采用信封加密存储，永不回显明文。"}
+	p := viewmodel.ResourcePage{Page: page(a, c, "Apps", "apps"),
+		Columns: []string{"Slug", "Provider", "Client ID", "Callback URL", "Webhook URL", "Secrets"},
+		Note:    "client_secret and webhook_secret are stored with envelope encryption and are never shown in plaintext."}
 	for _, r := range rows {
-		secretState := "未配置"
+		secretState := "Not configured"
 		if len(r.EncryptedSecrets) > 0 {
-			secretState = "已加密存储"
+			secretState = "Stored encrypted"
 		}
 		cb := ext + "/public/oauth/callback/" + r.ID.String()
 		wh := ext + "/public/webhooks/" + r.ID.String()
 		p.Rows = append(p.Rows, viewmodel.AdminRow{
 			Cells: []string{r.Slug, r.ProviderID, r.ClientID, cb, wh, secretState},
 			Actions: []viewmodel.Action{
-				{Label: "发起 OAuth 授权", URL: "/admin/apps/" + r.ID.String() + "/authorize", Kind: "secondary"},
-				{Label: "删除", URL: "/admin/apps/" + r.ID.String() + "/delete", Kind: "danger"},
+				{Label: "Start OAuth authorization", URL: "/admin/apps/" + r.ID.String() + "/authorize", Kind: "secondary"},
+				{Label: "Delete", URL: "/admin/apps/" + r.ID.String() + "/delete", Kind: "danger"},
 			},
 		})
 	}
@@ -53,11 +53,11 @@ func (h *Admin) Apps(c fiber.Ctx) error {
 	p.Fields = []viewmodel.Field{
 		{Name: "provider_id", Label: "Provider ID", Required: true},
 		{Name: "slug", Label: "Slug", Required: true, Placeholder: "github-prod"},
-		{Name: "display_name", Label: "显示名"},
+		{Name: "display_name", Label: "Display name"},
 		{Name: "client_id", Label: "Client ID"},
 		{Name: "client_secret", Label: "Client Secret", Type: "password"},
 		{Name: "webhook_secret", Label: "Webhook Secret", Type: "password"},
-		{Name: "custom_scopes", Label: "Scopes（逗号分隔）"},
+		{Name: "custom_scopes", Label: "Scopes (comma-separated)"},
 	}
 	return Render(c, 200, admin.Resource(p))
 }
@@ -77,10 +77,10 @@ func (h *Admin) AppCreate(c fiber.Ctx) error {
 		cr.SetEncryptedSecrets(env.Ciphertext).SetDekEncrypted(env.EncryptedDEK).SetKeyVersion(env.KeyVersion)
 	}
 	if _, err := cr.Save(c.Context()); err != nil {
-		return back(c, "/admin/apps", "err", "保存失败: "+err.Error())
+		return back(c, "/admin/apps", "err", "Save failed: "+err.Error())
 	}
 	h.auditOp(c, "app_create")
-	return back(c, "/admin/apps", "ok", "已创建")
+	return back(c, "/admin/apps", "ok", "Created")
 }
 
 func (h *Admin) AppDelete(c fiber.Ctx) error {
@@ -89,7 +89,7 @@ func (h *Admin) AppDelete(c fiber.Ctx) error {
 		_ = h.App.Store.Ent.App.DeleteOneID(id).Exec(c.Context())
 	}
 	h.auditOp(c, "app_delete")
-	return back(c, "/admin/apps", "ok", "已删除")
+	return back(c, "/admin/apps", "ok", "Deleted")
 }
 
 // AppAuthorize builds the upstream OAuth authorize URL and redirects.
@@ -97,11 +97,11 @@ func (h *Admin) AppAuthorize(c fiber.Ctx) error {
 	a := h.App
 	id, err := uuid.Parse(c.Params("id"))
 	if err != nil {
-		return back(c, "/admin/apps", "err", "无效 ID")
+		return back(c, "/admin/apps", "err", "Invalid ID")
 	}
 	ap, err := a.Store.Ent.App.Get(c.Context(), id)
 	if err != nil {
-		return back(c, "/admin/apps", "err", "应用不存在")
+		return back(c, "/admin/apps", "err", "App not found")
 	}
 	prov, err := a.Store.Ent.Provider.Get(c.Context(), ap.ProviderID)
 	if err != nil {
@@ -109,7 +109,7 @@ func (h *Admin) AppAuthorize(c fiber.Ctx) error {
 	}
 	ac, _ := connector.ParseAuthConfig(prov.AuthConfig)
 	if ac.AuthURL == "" {
-		return back(c, "/admin/apps", "err", "该 Provider 未配置 auth_url")
+		return back(c, "/admin/apps", "err", "This provider has no auth_url configured")
 	}
 	state, _ := auth.RandomToken(24)
 	st := oauthStateData{AppID: ap.ID.String(), ConnectionID: c.FormValue("connection_id"), ReturnTo: "/admin/connections"}
@@ -154,9 +154,9 @@ func (h *Admin) Connections(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	p := viewmodel.ResourcePage{Page: page(a, c, "连接 Connections", "connections"),
-		Columns: []string{"Slug", "Provider", "App", "external_account_id", "状态", "过期时间", "version", "凭证"},
-		Note:    "凭证永不回显明文；可通过“轮换凭证”覆盖静态 Key。"}
+	p := viewmodel.ResourcePage{Page: page(a, c, "Connections", "connections"),
+		Columns: []string{"Slug", "Provider", "App", "external_account_id", "Status", "Expires at", "version", "Credentials"},
+		Note:    "Credentials are never shown in plaintext; static keys can be overwritten via credential rotation."}
 	apps, _ := a.Store.Ent.App.Query().All(c.Context())
 	appSlug := map[uuid.UUID]string{}
 	for _, ap := range apps {
@@ -167,9 +167,9 @@ func (h *Admin) Connections(c fiber.Ctx) error {
 		if r.AppID != nil {
 			as = appSlug[*r.AppID]
 		}
-		cred := "未配置"
+		cred := "Not configured"
 		if len(r.EncryptedCredentials) > 0 {
-			cred = "已加密存储"
+			cred = "Stored encrypted"
 		}
 		status := string(r.Status)
 		if r.LastError != "" {
@@ -178,8 +178,8 @@ func (h *Admin) Connections(c fiber.Ctx) error {
 		p.Rows = append(p.Rows, viewmodel.AdminRow{
 			Cells: []string{r.Slug, r.ProviderID, as, r.ExternalAccountID, status, ftp(r.ExpiresAt), strconv.FormatInt(r.Version, 10), cred},
 			Actions: []viewmodel.Action{
-				{Label: "强制刷新", URL: "/admin/connections/" + r.ID.String() + "/refresh", Kind: "secondary"},
-				{Label: "删除", URL: "/admin/connections/" + r.ID.String() + "/delete", Kind: "danger"},
+				{Label: "Force refresh", URL: "/admin/connections/" + r.ID.String() + "/refresh", Kind: "secondary"},
+				{Label: "Delete", URL: "/admin/connections/" + r.ID.String() + "/delete", Kind: "danger"},
 			},
 		})
 	}
@@ -187,12 +187,12 @@ func (h *Admin) Connections(c fiber.Ctx) error {
 	p.Fields = []viewmodel.Field{
 		{Name: "slug", Label: "Slug", Required: true, Placeholder: "openai-key-01"},
 		{Name: "provider_id", Label: "Provider ID", Required: true},
-		{Name: "app_slug", Label: "所属 App Slug（纯 API Key 可空）"},
-		{Name: "external_account_id", Label: "external_account_id（Webhook 路由）"},
-		{Name: "display_name", Label: "显示名"},
-		{Name: "api_key", Label: "API Key / 静态 Token", Type: "password"},
-		{Name: "username", Label: "Basic 用户名"},
-		{Name: "password", Label: "Basic 密码", Type: "password"},
+		{Name: "app_slug", Label: "Owning App slug (may be empty for plain API keys)"},
+		{Name: "external_account_id", Label: "external_account_id (webhook routing)"},
+		{Name: "display_name", Label: "Display name"},
+		{Name: "api_key", Label: "API Key / static token", Type: "password"},
+		{Name: "username", Label: "Basic username"},
+		{Name: "password", Label: "Basic password", Type: "password"},
 	}
 	return Render(c, 200, admin.Resource(p))
 }
@@ -206,12 +206,12 @@ func (h *Admin) ConnectionCreate(c fiber.Ctx) error {
 	if as := strings.TrimSpace(c.FormValue("app_slug")); as != "" {
 		ap, err := a.Store.Ent.App.Query().Where(app.SlugEQ(as)).Only(c.Context())
 		if err != nil {
-			return back(c, "/admin/connections", "err", "App 不存在: "+as)
+			return back(c, "/admin/connections", "err", "App not found: "+as)
 		}
 		cr.SetAppID(ap.ID)
 	}
 	if _, err := cr.Save(c.Context()); err != nil {
-		return back(c, "/admin/connections", "err", "保存失败: "+err.Error())
+		return back(c, "/admin/connections", "err", "Save failed: "+err.Error())
 	}
 	creds := auth.Credentials{APIKey: c.FormValue("api_key"), Username: c.FormValue("username"), Password: c.FormValue("password")}
 	if creds.APIKey != "" || creds.Username != "" {
@@ -220,7 +220,7 @@ func (h *Admin) ConnectionCreate(c fiber.Ctx) error {
 		}
 	}
 	h.auditOp(c, "connection_create")
-	return back(c, "/admin/connections", "ok", "已创建")
+	return back(c, "/admin/connections", "ok", "Created")
 }
 
 func (h *Admin) ConnectionDelete(c fiber.Ctx) error {
@@ -229,18 +229,18 @@ func (h *Admin) ConnectionDelete(c fiber.Ctx) error {
 		_ = h.App.Store.Redis.DeleteToken(c.Context(), id.String())
 	}
 	h.auditOp(c, "connection_delete")
-	return back(c, "/admin/connections", "ok", "已删除")
+	return back(c, "/admin/connections", "ok", "Deleted")
 }
 
 func (h *Admin) ConnectionRefresh(c fiber.Ctx) error {
 	id := c.Params("id")
 	conn, err := h.App.Tokens.GetConnection(c.Context(), id)
 	if err != nil {
-		return back(c, "/admin/connections", "err", "连接不存在")
+		return back(c, "/admin/connections", "err", "Connection not found")
 	}
 	if _, err := h.App.TM.ForceRefresh(c.Context(), conn.ID, conn.Credentials.AccessToken); err != nil {
-		return back(c, "/admin/connections", "err", "刷新失败: "+err.Error())
+		return back(c, "/admin/connections", "err", "Refresh failed: "+err.Error())
 	}
 	h.auditOp(c, "connection_force_refresh")
-	return back(c, "/admin/connections", "ok", "已强制刷新")
+	return back(c, "/admin/connections", "ok", "Force refresh completed")
 }

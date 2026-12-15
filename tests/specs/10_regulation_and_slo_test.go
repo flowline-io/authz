@@ -8,8 +8,8 @@ import (
 	. "github.com/onsi/gomega"
 )
 
-var _ = Describe("10 Regulation 防爆破与全端踢人（SLO）", func() {
-	It("连续 5 次失败后锁定，正确密码也被拒绝", func() {
+var _ = Describe("10 Regulation brute-force protection and logout of all sessions (SLO)", func() {
+	It("After 5 consecutive failures the account is locked and even the correct password is rejected", func() {
 		ctx := context.Background()
 		app, fiberApp := newTestApp(ctx)
 		defer app.Close()
@@ -26,7 +26,7 @@ var _ = Describe("10 Regulation 防爆破与全端踢人（SLO）", func() {
 		_ = body
 	})
 
-	It("禁用账号或强制下线后多个活跃 Session 瞬时失效，HTMX 精确返回 HX-Redirect", func() {
+	It("After an account is disabled or forced offline, multiple active sessions are invalidated immediately and HTMX precisely returns HX-Redirect", func() {
 		ctx := context.Background()
 		app, fiberApp := newTestApp(ctx)
 		defer app.Close()

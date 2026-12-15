@@ -15,7 +15,7 @@ import (
 func serveCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "serve",
-		Short: "启动 Fiber v3 服务与后台 Worker",
+		Short: "Start the Fiber v3 server and background workers",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := loadCfg(cmd)
 			if err != nil {

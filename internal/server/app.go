@@ -71,7 +71,7 @@ func New(ctx context.Context, cfg *config.Config, st *store.Store, kr *auth.Keyr
 	refresher := &auth.OAuth2Refresher{Resolve: a.resolveOAuthConfig}
 	a.TM = auth.NewTokenManager(a.Tokens, st.Redis, st.Redis, refresher, auth.TokenManagerOptions{
 		OnFailure: func(ctx context.Context, connID, reason string) {
-			_ = a.Notify.Notify(ctx, notify.Event{Type: "token_refresh_failed", Severity: "error", Title: "OAuth Token 刷新失败", Fields: map[string]any{"connection_id": connID}})
+			_ = a.Notify.Notify(ctx, notify.Event{Type: "token_refresh_failed", Severity: "error", Title: "OAuth token refresh failed", Fields: map[string]any{"connection_id": connID}})
 		},
 	})
 	a.Engine = httpx.NewEngine(httpx.Options{

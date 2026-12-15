@@ -130,5 +130,5 @@ func (h *Authz) check(c fiber.Ctx) error {
 // AuthRequest handles the nginx auth_request subrequest.
 func (h *Authz) AuthRequest(c fiber.Ctx) error { return h.check(c) }
 
-// ForwardAuth Traefik/APISIX forward-auth。
+// ForwardAuth handles Traefik/APISIX forward-auth.
 func (h *Authz) ForwardAuth(c fiber.Ctx) error { return h.check(c) }

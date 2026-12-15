@@ -41,7 +41,7 @@ func HashPassword(password string) (string, error) {
 func VerifyPassword(password, encoded string) (bool, error) {
 	parts := strings.Split(encoded, "$")
 	if len(parts) != 6 || parts[1] != "argon2id" {
-		return false, errors.New("authn: 非法的密码哈希格式")
+		return false, errors.New("authn: invalid password hash format")
 	}
 	var version int
 	if _, err := fmt.Sscanf(parts[2], "v=%d", &version); err != nil {

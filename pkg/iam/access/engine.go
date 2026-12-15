@@ -118,7 +118,7 @@ func Compile(rules []Rule) (*CompiledRules, error) {
 		for _, res := range r.Resources {
 			re, err := regexp.Compile(res)
 			if err != nil {
-				return nil, fmt.Errorf("access: 规则 %s 的 resource 正则非法 %q: %w", r.ID, res, err)
+				return nil, fmt.Errorf("access: rule %s has an invalid resource regex %q: %w", r.ID, res, err)
 			}
 			cr.resources = append(cr.resources, re)
 		}
@@ -127,14 +127,14 @@ func Compile(rules []Rule) (*CompiledRules, error) {
 			if !strings.Contains(n, "/") {
 				a, err := netip.ParseAddr(n)
 				if err != nil {
-					return nil, fmt.Errorf("access: 规则 %s 的 network 非法 %q", r.ID, n)
+					return nil, fmt.Errorf("access: rule %s has an invalid network %q", r.ID, n)
 				}
 				cr.networks = append(cr.networks, netip.PrefixFrom(a, a.BitLen()))
 				continue
 			}
 			p, err := netip.ParsePrefix(n)
 			if err != nil {
-				return nil, fmt.Errorf("access: 规则 %s 的 CIDR 非法 %q", r.ID, n)
+				return nil, fmt.Errorf("access: rule %s has an invalid CIDR %q", r.ID, n)
 			}
 			cr.networks = append(cr.networks, p.Masked())
 		}

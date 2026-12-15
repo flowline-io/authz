@@ -11,8 +11,8 @@ import (
 	sdk "authz/pkg/sdk"
 )
 
-var _ = Describe("08 可信头防伪造与 Open Redirect", func() {
-	It("来自不可信来源的伪造 Remote-User 被清理", func() {
+var _ = Describe("08 Trusted-header spoofing protection and open redirect", func() {
+	It("A forged Remote-User from an untrusted source is stripped", func() {
 		ctx := context.Background()
 		app, fiberApp := newTestApp(ctx)
 		defer app.Close()
@@ -25,7 +25,7 @@ var _ = Describe("08 可信头防伪造与 Open Redirect", func() {
 		Expect(resp.StatusCode).To(Equal(200))
 	})
 
-	It("业务侧 SDK：非可信网关来源的 Remote-* 头不会被解析为身份", func() {
+	It("Business-side SDK: Remote-* headers from a non-trusted gateway source are not parsed as an identity", func() {
 		var got bool
 		h := sdk.TrustedHeaderMiddleware([]string{"10.0.0.0/8"})(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			_, got = sdk.IdentityFromContext(r.Context())
@@ -50,7 +50,7 @@ var _ = Describe("08 可信头防伪造与 Open Redirect", func() {
 		Expect(id.Groups).To(Equal([]string{"devs", "ops"}))
 	})
 
-	It("恶意 ?rd=https://evil.com 被拒绝跳转", func() {
+	It("A malicious ?rd=https://evil.com redirect is rejected", func() {
 		ctx := context.Background()
 		app, fiberApp := newTestApp(ctx)
 		defer app.Close()

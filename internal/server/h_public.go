@@ -200,7 +200,7 @@ func (h *Public) OAuthCallback(c fiber.Ctx) error {
 	if st.ReturnTo != "" {
 		return c.Redirect().To(a.SafeRedirect(st.ReturnTo, "/admin/connections"))
 	}
-	return c.SendString("授权成功，连接 " + connID.String() + " 已保存。可以关闭此页面。")
+	return c.SendString("Authorization succeeded. Connection " + connID.String() + " has been saved. You may close this page.")
 }
 
 type oauthStateData struct {

@@ -12,8 +12,8 @@ import (
 	"authz/pkg/auth"
 )
 
-var _ = Describe("01 OAuth 并发旋转竞争", func() {
-	It("50 个并发过期请求只触发上游 1 次刷新，version 递增 1，无 invalid_grant", func() {
+var _ = Describe("01 OAuth concurrent rotation race", func() {
+	It("50 concurrent expired requests trigger only 1 upstream refresh, version increases by 1, no invalid_grant", func() {
 		ctx := context.Background()
 		f := newFakeOAuth(true, false)
 		defer f.Close()

@@ -72,5 +72,5 @@ func verifyWithJWKS(app *fiber.App, tok string) {
 		Expect(rsa.VerifyPKCS1v15(pub, crypto.SHA256, sum[:], sig)).To(Succeed())
 		return
 	}
-	Fail("JWKS 中找不到 kid " + kid)
+	Fail("kid not found in JWKS: " + kid)
 }

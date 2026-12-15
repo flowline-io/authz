@@ -119,7 +119,7 @@ type Config struct {
 	AuthCodeTTL    time.Duration
 }
 
-// Provider OIDC Provider。
+// Provider is the OIDC provider.
 type Provider struct {
 	cfg     Config
 	clients ClientStore
@@ -276,24 +276,24 @@ func RequiredACR(c *Client, acrValues string) string {
 func (p *Provider) Authorize(ctx context.Context, req AuthorizeRequest, s *session.SessionState, sessionID string, consented bool) (*AuthorizeResult, *Error) {
 	client, err := p.clients.GetClient(ctx, req.ClientID)
 	if err != nil || client == nil || !client.Enabled {
-		return nil, oerr("invalid_client", "未知或已禁用的 client_id", 400)
+		return nil, oerr("invalid_client", "unknown or disabled client_id", 400)
 	}
 	if req.RedirectURI == "" || !contains(client.RedirectURIs, req.RedirectURI) {
-		return nil, oerr("invalid_request", "redirect_uri 不在白名单中", 400)
+		return nil, oerr("invalid_request", "redirect_uri is not in the allowlist", 400)
 	}
 	redirectErr := func(code, desc string) (*AuthorizeResult, *Error) {
 		return &AuthorizeResult{Client: client, Redirect: appendQuery(req.RedirectURI, map[string]string{"error": code, "error_description": desc, "state": req.State})}, nil
 	}
 	if req.ResponseType != "code" {
-		return redirectErr("unsupported_response_type", "仅支持 response_type=code")
+		return redirectErr("unsupported_response_type", "only response_type=code is supported")
 	}
 	scopes := strings.Fields(req.Scope)
 	if !contains(scopes, "openid") {
-		return redirectErr("invalid_scope", "缺少 openid scope")
+		return redirectErr("invalid_scope", "missing openid scope")
 	}
 	if client.RequirePKCE || client.ClientType == "public" || req.CodeChallenge != "" {
 		if req.CodeChallenge == "" || req.CodeChallengeMethod != "S256" {
-			return redirectErr("invalid_request", "必须使用 PKCE code_challenge_method=S256")
+			return redirectErr("invalid_request", "PKCE code_challenge_method=S256 is required")
 		}
 	}
 	acr := RequiredACR(client, req.ACRValues)
@@ -370,11 +370,11 @@ func sha256hex(s string) string {
 func (p *Provider) AuthenticateClient(ctx context.Context, clientID, secret string) (*Client, *Error) {
 	c, err := p.clients.GetClient(ctx, clientID)
 	if err != nil || c == nil || !c.Enabled {
-		return nil, oerr("invalid_client", "客户端认证失败", 401)
+		return nil, oerr("invalid_client", "client authentication failed", 401)
 	}
 	if c.ClientType == "confidential" {
 		if secret == "" || subtle.ConstantTimeCompare([]byte(sha256hex(secret)), []byte(c.ClientSecretHash)) != 1 {
-			return nil, oerr("invalid_client", "客户端认证失败", 401)
+			return nil, oerr("invalid_client", "client authentication failed", 401)
 		}
 	}
 	return c, nil
@@ -437,7 +437,7 @@ func (p *Provider) issue(ctx context.Context, c *Client, g RefreshGrant, nonce s
 	if withID {
 		idt, err := p.signIDToken(ctx, c, g, nonce)
 		if err != nil {
-			return nil, oerr("server_error", "签发 ID Token 失败: "+err.Error(), 500)
+			return nil, oerr("server_error", "failed to issue ID token: "+err.Error(), 500)
 		}
 		resp.IDToken = idt
 	}
@@ -461,28 +461,28 @@ func (p *Provider) Token(ctx context.Context, c *Client, req TokenRequest) (*Tok
 			return nil, oerr("server_error", err.Error(), 500)
 		}
 		if raw == nil {
-			return nil, oerr("invalid_grant", "授权码无效或已使用", 400)
+			return nil, oerr("invalid_grant", "authorization code is invalid or already used", 400)
 		}
 		var ac AuthCode
 		if err := sonic.Unmarshal(raw, &ac); err != nil {
-			return nil, oerr("invalid_grant", "授权码无效", 400)
+			return nil, oerr("invalid_grant", "invalid authorization code", 400)
 		}
 		if ac.ClientID != c.ClientID {
-			return nil, oerr("invalid_grant", "授权码不属于该客户端", 400)
+			return nil, oerr("invalid_grant", "authorization code was not issued to this client", 400)
 		}
 		if ac.RedirectURI != req.RedirectURI {
-			return nil, oerr("invalid_grant", "redirect_uri 不匹配", 400)
+			return nil, oerr("invalid_grant", "redirect_uri mismatch", 400)
 		}
 		if ac.CodeChallenge != "" {
 			if req.CodeVerifier == "" {
-				return nil, oerr("invalid_grant", "缺少 code_verifier", 400)
+				return nil, oerr("invalid_grant", "missing code_verifier", 400)
 			}
 			sum := sha256.Sum256([]byte(req.CodeVerifier))
 			if subtle.ConstantTimeCompare([]byte(base64.RawURLEncoding.EncodeToString(sum[:])), []byte(ac.CodeChallenge)) != 1 {
-				return nil, oerr("invalid_grant", "PKCE 校验失败", 400)
+				return nil, oerr("invalid_grant", "PKCE verification failed", 400)
 			}
 		} else if c.RequirePKCE {
-			return nil, oerr("invalid_grant", "缺少 PKCE", 400)
+			return nil, oerr("invalid_grant", "missing PKCE", 400)
 		}
 		g := RefreshGrant{ClientID: c.ClientID, UserID: ac.UserID, Username: ac.Username, Email: ac.Email, Name: ac.Name, Groups: ac.Groups, Scope: ac.Scope, Level: ac.Level, AMR: ac.AMR, AuthTime: ac.AuthTime}
 		return p.issue(ctx, c, g, ac.Nonce, true)
@@ -492,35 +492,35 @@ func (p *Provider) Token(ctx context.Context, c *Client, req TokenRequest) (*Tok
 			return nil, oerr("server_error", err.Error(), 500)
 		}
 		if raw == nil {
-			return nil, oerr("invalid_grant", "refresh_token 无效", 400)
+			return nil, oerr("invalid_grant", "invalid refresh_token", 400)
 		}
 		var g RefreshGrant
 		if err := sonic.Unmarshal(raw, &g); err != nil || g.ClientID != c.ClientID {
-			return nil, oerr("invalid_grant", "refresh_token 无效", 400)
+			return nil, oerr("invalid_grant", "invalid refresh_token", 400)
 		}
 		if p.users != nil {
 			if ok, err := p.users.UserActive(ctx, g.UserID); err != nil || !ok {
-				return nil, oerr("invalid_grant", "用户不可用", 400)
+				return nil, oerr("invalid_grant", "user is unavailable", 400)
 			}
 		}
 		if req.Scope != "" {
 			for _, s := range strings.Fields(req.Scope) {
 				if !contains(strings.Fields(g.Scope), s) {
-					return nil, oerr("invalid_scope", "scope 超出原授权范围", 400)
+					return nil, oerr("invalid_scope", "scope exceeds the originally granted scope", 400)
 				}
 			}
 			g.Scope = req.Scope
 		}
 		return p.issue(ctx, c, g, "", true)
 	}
-	return nil, oerr("unsupported_grant_type", "不支持的 grant_type", 400)
+	return nil, oerr("unsupported_grant_type", "unsupported grant_type", 400)
 }
 
 // UserInfo returns user info.
 func (p *Provider) UserInfo(ctx context.Context, accessToken string) (map[string]any, *Error) {
 	ag, err := p.accessGrant(ctx, accessToken)
 	if err != nil || ag == nil {
-		return nil, oerr("invalid_token", "访问令牌无效", 401)
+		return nil, oerr("invalid_token", "invalid access token", 401)
 	}
 	out := map[string]any{"sub": ag.UserID, "preferred_username": ag.Username, "acr": acrString(ag.Level)}
 	scopes := strings.Fields(ag.Scope)

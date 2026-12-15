@@ -105,7 +105,7 @@ func (w *Webhook) Notify(ctx context.Context, e Event) error {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
-		return fmt.Errorf("notify: webhook 返回 %d", resp.StatusCode)
+		return fmt.Errorf("notify: webhook returned %d", resp.StatusCode)
 	}
 	return nil
 }

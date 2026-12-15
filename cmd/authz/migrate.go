@@ -9,7 +9,7 @@ import (
 func migrateCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "migrate",
-		Short: "执行 Ent Schema 迁移与索引检查",
+		Short: "Run Ent schema migrations and index checks",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := loadCfg(cmd)
 			if err != nil {
@@ -24,7 +24,7 @@ func migrateCmd() *cobra.Command {
 			if err := d.store.Migrate(ctx); err != nil {
 				return err
 			}
-			cmd.Println("迁移完成")
+			cmd.Println("Migration completed")
 			return nil
 		},
 	}

@@ -18,7 +18,7 @@ func bootstrapCmd() *cobra.Command {
 	var username, email string
 	c := &cobra.Command{
 		Use:   "bootstrap",
-		Short: "冷启动初始化首位 super_admins 用户（密码来自 AUTHZ_BOOTSTRAP_ADMIN_PASS 或一次性随机生成）",
+		Short: "Bootstrap the first super_admins user (password comes from AUTHZ_BOOTSTRAP_ADMIN_PASS or is generated randomly once)",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := loadCfg(cmd)
 			if err != nil {
@@ -33,7 +33,7 @@ func bootstrapCmd() *cobra.Command {
 			if err := d.store.Migrate(ctx); err != nil {
 				return err
 			}
-			if err := d.store.Ent.Group.Create().SetSlug("super_admins").SetDisplayName("超级管理员").OnConflictColumns(group.FieldSlug).DoNothing().Exec(ctx); err != nil {
+			if err := d.store.Ent.Group.Create().SetSlug("super_admins").SetDisplayName("Super administrator").OnConflictColumns(group.FieldSlug).DoNothing().Exec(ctx); err != nil {
 				// DoNothing may error when there is no conflict; ignore already-exists
 				if exists, _ := d.store.Ent.Group.Query().Where(group.SlugEQ("super_admins")).Exist(ctx); !exists {
 					return err
@@ -45,7 +45,7 @@ func bootstrapCmd() *cobra.Command {
 				}
 			}
 			if exists, _ := d.store.Ent.User.Query().Where(user.UsernameEQ(username)).Exist(ctx); exists {
-				return fmt.Errorf("用户 %s 已存在", username)
+				return fmt.Errorf("user %s already exists", username)
 			}
 			pw := os.Getenv("AUTHZ_BOOTSTRAP_ADMIN_PASS")
 			generated := false
@@ -57,7 +57,7 @@ func bootstrapCmd() *cobra.Command {
 				generated = true
 			}
 			if len(pw) < 12 {
-				return fmt.Errorf("管理员密码至少 12 位")
+				return fmt.Errorf("admin password must be at least 12 characters")
 			}
 			hash, err := authn.HashPassword(pw)
 			if err != nil {
@@ -74,22 +74,22 @@ func bootstrapCmd() *cobra.Command {
 			}
 			// Default rules: /admin requires two_factor; everything else defaults to deny (no match => deny)
 			if n, _ := d.store.Ent.AccessRule.Query().Count(ctx); n == 0 {
-				_, errSave := d.store.Ent.AccessRule.Create().SetPriority(1).SetDescription("管理台强制 2FA").
+				_, errSave := d.store.Ent.AccessRule.Create().SetPriority(1).SetDescription("Admin console requires 2FA").
 					SetResources([]string{"^/admin(/.*)?$"}).SetSubjects([]string{"scope:staff"}).
 					SetPolicy("two_factor").Save(ctx)
 				_ = errSave
 			}
 			w := bufio.NewWriter(os.Stdout)
-			fmt.Fprintf(w, "已创建超级管理员: %s (%s)\n", u.Username, u.ID)
+			fmt.Fprintf(w, "Created super administrator: %s (%s)\n", u.Username, u.ID)
 			if generated {
-				fmt.Fprintf(w, "一次性随机密码（仅显示一次）: %s\n", pw)
+				fmt.Fprintf(w, "One-time random password (shown only once): %s\n", pw)
 			}
-			fmt.Fprintln(w, "请登录后立即绑定 TOTP 或 Passkey，否则无法进入 /admin。")
+			fmt.Fprintln(w, "After logging in, bind TOTP or a Passkey immediately; otherwise you cannot access /admin.")
 			_ = strings.TrimSpace
 			return w.Flush()
 		},
 	}
-	c.Flags().StringVar(&username, "username", "admin", "管理员用户名")
-	c.Flags().StringVar(&email, "email", "admin@example.com", "管理员邮箱")
+	c.Flags().StringVar(&username, "username", "admin", "Admin username")
+	c.Flags().StringVar(&email, "email", "admin@example.com", "Admin email")
 	return c
 }

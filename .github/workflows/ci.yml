@@ -1,0 +1,96 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # revive version matching the one used for local development.
+  REVIVE_VERSION: v1.14.0
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          # go.work requires Go >= 1.27.4.
+          go-version-file: go.work
+          cache-dependency-path: |
+            go.sum
+            pkg/sdk/go.sum
+
+      - name: Install revive
+        run: go install github.com/mgechev/revive@${REVIVE_VERSION}
+
+      - name: revive
+        run: revive -config revive.toml ./...
+
+      - name: revive (pkg/sdk)
+        working-directory: pkg/sdk
+        run: revive -config ../../revive.toml ./...
+
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.work
+          cache-dependency-path: |
+            go.sum
+            pkg/sdk/go.sum
+
+      # Same flags as the build task in taskfile.yaml. Generated ent/templ code is committed.
+      - name: Build authz
+        env:
+          CGO_ENABLED: "0"
+        run: go build -trimpath -ldflags="-s -w" -o bin/authz ./cmd/authz
+
+      - name: Build pkg/sdk
+        working-directory: pkg/sdk
+        run: go build ./...
+
+      - name: Smoke test binary
+        run: ./bin/authz version
+
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    # Integration specs start PostgreSQL 16 and Redis 7 through testcontainers-go,
+    # which uses the Docker daemon preinstalled on GitHub-hosted runners.
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.work
+          cache-dependency-path: |
+            go.sum
+            pkg/sdk/go.sum
+
+      - name: Check Docker
+        run: docker info
+
+      - name: Unit tests
+        run: go test -race ./pkg/... ./internal/server/...
+
+      - name: Unit tests (pkg/sdk)
+        working-directory: pkg/sdk
+        run: go test -race ./...
+
+      - name: Integration specs
+        run: go test -race ./tests/specs/... -ginkgo.v

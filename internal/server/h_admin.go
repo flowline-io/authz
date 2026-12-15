@@ -97,16 +97,16 @@ func (h *Admin) Dashboard(c fiber.Ctx) error {
 	failed, _ := a.Store.Ent.Connection.Query().Where(connection.StatusEQ(connection.StatusRefreshFailed)).Count(ctx)
 	users, _ := a.Store.Ent.User.Query().Count(ctx)
 	dead, _ := a.Store.Ent.WebhookEvent.Query().Where(webhookevent.DeliveryStatusEQ(webhookevent.DeliveryStatusDead)).Count(ctx)
-	d := viewmodel.DashboardData{Page: page(a, c, "总览大盘", "dashboard")}
+	d := viewmodel.DashboardData{Page: page(a, c, "Dashboard", "dashboard")}
 	d.Stats = []viewmodel.Stat{
-		{Label: "连接总数", Value: strconv.Itoa(total)},
-		{Label: "活跃连接", Value: strconv.Itoa(active)},
-		{Label: "刷新失败", Value: strconv.Itoa(failed)},
-		{Label: "用户数", Value: strconv.Itoa(users)},
-		{Label: "Project A 本小时请求", Value: strconv.FormatInt(a.Store.Redis.GetStat(ctx, "qps:project_a"), 10)},
-		{Label: "Project B 本小时请求", Value: strconv.FormatInt(a.Store.Redis.GetStat(ctx, "qps:project_b"), 10)},
-		{Label: "Project A 本小时 429", Value: strconv.FormatInt(a.Store.Redis.GetStat(ctx, "429:project_a"), 10)},
-		{Label: "死信 Webhook", Value: strconv.Itoa(dead)},
+		{Label: "Total connections", Value: strconv.Itoa(total)},
+		{Label: "Active connections", Value: strconv.Itoa(active)},
+		{Label: "Refresh failed", Value: strconv.Itoa(failed)},
+		{Label: "Users", Value: strconv.Itoa(users)},
+		{Label: "Project A requests this hour", Value: strconv.FormatInt(a.Store.Redis.GetStat(ctx, "qps:project_a"), 10)},
+		{Label: "Project B requests this hour", Value: strconv.FormatInt(a.Store.Redis.GetStat(ctx, "qps:project_b"), 10)},
+		{Label: "Project A 429s this hour", Value: strconv.FormatInt(a.Store.Redis.GetStat(ctx, "429:project_a"), 10)},
+		{Label: "Dead-letter webhooks", Value: strconv.Itoa(dead)},
 	}
 	rows, _ := a.Store.Ent.Connection.Query().Where(connection.StatusEQ(connection.StatusRefreshFailed)).Limit(20).All(ctx)
 	for _, r := range rows {
@@ -125,26 +125,26 @@ func (h *Admin) Providers(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	p := viewmodel.ResourcePage{Page: page(h.App, c, "服务模板 Providers", "providers"),
-		Columns: []string{"ID", "名称", "Base URL (Origin)", "认证类型", "allowed_hosts", "流式"},
-		Note:    "base_url 仅填 Origin（如 https://api.openai.com），不带路径。"}
+	p := viewmodel.ResourcePage{Page: page(h.App, c, "Provider Templates", "providers"),
+		Columns: []string{"ID", "Name", "Base URL (Origin)", "Auth type", "allowed_hosts", "Streaming"},
+		Note:    "base_url must be an origin only (e.g. https://api.openai.com), without a path."}
 	for _, r := range rows {
 		p.Rows = append(p.Rows, viewmodel.AdminRow{
 			Cells:   []string{r.ID, r.Name, r.BaseURL, string(r.AuthType), strings.Join(r.AllowedHosts, ", "), strconv.FormatBool(r.StreamRequest)},
-			Actions: []viewmodel.Action{{Label: "删除", URL: "/admin/providers/" + r.ID + "/delete", Kind: "danger"}},
+			Actions: []viewmodel.Action{{Label: "Delete", URL: "/admin/providers/" + r.ID + "/delete", Kind: "danger"}},
 		})
 	}
 	p.CreateURL = "/admin/providers"
 	p.Fields = []viewmodel.Field{
 		{Name: "id", Label: "ID", Required: true, Placeholder: "github"},
-		{Name: "name", Label: "名称", Required: true},
+		{Name: "name", Label: "Name", Required: true},
 		{Name: "base_url", Label: "Base URL (Origin)", Required: true, Placeholder: "https://api.github.com"},
-		{Name: "auth_type", Label: "认证类型", Type: "select", Options: []string{"oauth2", "bearer", "api_key_header", "basic"}},
+		{Name: "auth_type", Label: "Auth type", Type: "select", Options: []string{"oauth2", "bearer", "api_key_header", "basic"}},
 		{Name: "auth_config", Label: "auth_config (JSON)", Type: "textarea", Placeholder: `{"auth_url":"...","token_url":"...","webhook_account_id_path":"$.account.id"}`},
-		{Name: "allowed_hosts", Label: "allowed_hosts（逗号分隔）"},
-		{Name: "strip_path_prefix", Label: "strip_path_prefix（可选）"},
-		{Name: "rate_limit_qps", Label: "账号级总 QPS（0 不限）", Type: "number"},
-		{Name: "stream_request", Label: "流式直通", Type: "checkbox"},
+		{Name: "allowed_hosts", Label: "allowed_hosts (comma-separated)"},
+		{Name: "strip_path_prefix", Label: "strip_path_prefix (optional)"},
+		{Name: "rate_limit_qps", Label: "Account-level total QPS (0 = unlimited)", Type: "number"},
+		{Name: "stream_request", Label: "Stream passthrough", Type: "checkbox"},
 	}
 	return Render(c, 200, admin.Resource(p))
 }
@@ -157,7 +157,7 @@ func (h *Admin) ProviderCreate(c fiber.Ctx) error {
 	var cfg map[string]any
 	if raw := strings.TrimSpace(c.FormValue("auth_config")); raw != "" {
 		if err := sonic.Unmarshal([]byte(raw), &cfg); err != nil {
-			return back(c, "/admin/providers", "err", "auth_config 不是合法 JSON")
+			return back(c, "/admin/providers", "err", "auth_config is not valid JSON")
 		}
 	}
 	cr := h.App.Store.Ent.Provider.Create().
@@ -169,8 +169,8 @@ func (h *Admin) ProviderCreate(c fiber.Ctx) error {
 		cr.SetAuthConfig(cfg)
 	}
 	if _, err := cr.Save(c.Context()); err != nil {
-		return back(c, "/admin/providers", "err", "保存失败: "+err.Error())
+		return back(c, "/admin/providers", "err", "Save failed: "+err.Error())
 	}
 	h.auditOp(c, "provider_create")
-	return back(c, "/admin/providers", "ok", "已创建")
+	return back(c, "/admin/providers", "ok", "Created")
 }

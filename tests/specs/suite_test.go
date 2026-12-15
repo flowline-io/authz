@@ -15,7 +15,7 @@ var env *testutil.Env
 
 func TestSpecs(t *testing.T) {
 	RegisterFailHandler(Fail)
-	RunSpecs(t, "authz 集成测试套件")
+	RunSpecs(t, "authz integration test suite")
 }
 
 var _ = BeforeSuite(func() {

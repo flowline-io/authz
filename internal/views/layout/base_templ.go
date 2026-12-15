@@ -157,7 +157,7 @@ func Auth(p viewmodel.Page) templ.Component {
 		ctx = templ.InitializeContext(ctx)
 		templ_7745c5c3_Var8 := templ.GetChildren(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "<!doctype html><html lang=\"zh-CN\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 8, "<!doctype html><html lang=\"en\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -281,67 +281,67 @@ func Nav(active string) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "<nav class=\"sidebar\"><a class=\"brand\" href=\"/admin/\">authz 管理台</a>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "<nav class=\"sidebar\"><a class=\"brand\" href=\"/admin/\">authz Admin Console</a>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = navLink(active, "dashboard", "/admin/", "总览大盘").Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = navLink(active, "dashboard", "/admin/", "Dashboard").Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, "<div class=\"group\">集成代理</div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, "<div class=\"group\">Integration Proxy</div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = navLink(active, "providers", "/admin/providers", "服务模板 Providers").Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = navLink(active, "providers", "/admin/providers", "Provider Templates").Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = navLink(active, "apps", "/admin/apps", "应用 Apps").Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = navLink(active, "apps", "/admin/apps", "Apps").Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = navLink(active, "connections", "/admin/connections", "连接 Connections").Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = navLink(active, "connections", "/admin/connections", "Connections").Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = navLink(active, "pools", "/admin/pools", "账号池 Pools").Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = navLink(active, "pools", "/admin/pools", "Account Pools").Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = navLink(active, "projects", "/admin/projects", "项目授权 Projects").Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = navLink(active, "projects", "/admin/projects", "Project Authorization").Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = navLink(active, "playground", "/admin/playground", "API 调试沙盒").Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = navLink(active, "playground", "/admin/playground", "API Playground").Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "<div class=\"group\">身份与访问</div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, "<div class=\"group\">Identity and Access</div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = navLink(active, "users", "/admin/users", "用户与用户组").Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = navLink(active, "users", "/admin/users", "Users and Groups").Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = navLink(active, "rules", "/admin/rules", "访问控制规则").Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = navLink(active, "rules", "/admin/rules", "Access Control Rules").Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = navLink(active, "oidc", "/admin/oidc-clients", "OIDC 客户端").Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = navLink(active, "oidc", "/admin/oidc-clients", "OIDC Clients").Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 20, "<div class=\"group\">审计</div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 20, "<div class=\"group\">Audit</div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = navLink(active, "webhooks", "/admin/webhooks", "Webhook 事件中心").Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = navLink(active, "webhooks", "/admin/webhooks", "Webhook Events").Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = navLink(active, "audit", "/admin/audit", "审计日志").Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = navLink(active, "audit", "/admin/audit", "Audit Log").Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -372,7 +372,7 @@ func Admin(p viewmodel.Page) templ.Component {
 		ctx = templ.InitializeContext(ctx)
 		templ_7745c5c3_Var14 := templ.GetChildren(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 22, "<!doctype html><html lang=\"zh-CN\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 22, "<!doctype html><html lang=\"en\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -440,7 +440,7 @@ func Admin(p viewmodel.Page) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 28, "\"> <button class=\"btn btn-secondary btn-sm\" type=\"submit\">退出</button></form></div></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 28, "\"> <button class=\"btn btn-secondary btn-sm\" type=\"submit\">Log out</button></form></div></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -479,7 +479,7 @@ func Portal(p viewmodel.Page) templ.Component {
 		ctx = templ.InitializeContext(ctx)
 		templ_7745c5c3_Var19 := templ.GetChildren(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 30, "<!doctype html><html lang=\"zh-CN\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 30, "<!doctype html><html lang=\"en\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -500,7 +500,7 @@ func Portal(p viewmodel.Page) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "\"><div class=\"container\"><div class=\"flex between mb\"><div class=\"flex\"><img src=\"/static/img/logo.svg\" width=\"28\" height=\"28\" alt=\"logo\"><span class=\"brand\">authz 安全中心</span></div><div class=\"flex\"><span>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "\"><div class=\"container\"><div class=\"flex between mb\"><div class=\"flex\"><img src=\"/static/img/logo.svg\" width=\"28\" height=\"28\" alt=\"logo\"><span class=\"brand\">authz Security Center</span></div><div class=\"flex\"><span>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -526,7 +526,7 @@ func Portal(p viewmodel.Page) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 34, "\"> <button class=\"btn btn-secondary btn-sm\" type=\"submit\">退出</button></form></div></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 34, "\"> <button class=\"btn btn-secondary btn-sm\" type=\"submit\">Log out</button></form></div></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

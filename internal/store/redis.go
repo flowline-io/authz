@@ -24,7 +24,7 @@ func OpenRedis(ctx context.Context, cfg config.RedisConfig) (*Redis, error) {
 	pctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	if err := c.Ping(pctx).Err(); err != nil {
-		return nil, fmt.Errorf("store: 连接 Redis 失败: %w", err)
+		return nil, fmt.Errorf("store: failed to connect to Redis: %w", err)
 	}
 	prefix := cfg.Prefix
 	if prefix == "" {

@@ -57,7 +57,7 @@ func start(ctx context.Context) (*Env, error) {
 			tcpostgres.BasicWaitStrategies(),
 		)
 		if err != nil {
-			return nil, fmt.Errorf("启动 PostgreSQL 容器失败: %w", err)
+			return nil, fmt.Errorf("failed to start PostgreSQL container: %w", err)
 		}
 		e.pgContainer = c
 		dsn, err = c.ConnectionString(ctx, "sslmode=disable")
@@ -68,7 +68,7 @@ func start(ctx context.Context) (*Env, error) {
 	if redisAddr == "" {
 		c, err := tcredis.Run(ctx, "redis:7-alpine")
 		if err != nil {
-			return nil, fmt.Errorf("启动 Redis 容器失败: %w", err)
+			return nil, fmt.Errorf("failed to start Redis container: %w", err)
 		}
 		e.redisContainer = c
 		uri, err := c.ConnectionString(ctx)

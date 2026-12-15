@@ -9,5 +9,5 @@ import (
 func (h *Admin) ProviderDelete(c fiber.Ctx) error {
 	_, _ = h.App.Store.Ent.Provider.Delete().Where(provider.IDEQ(c.Params("id"))).Exec(c.Context())
 	h.auditOp(c, "provider_delete")
-	return back(c, "/admin/providers", "ok", "已删除")
+	return back(c, "/admin/providers", "ok", "Deleted")
 }

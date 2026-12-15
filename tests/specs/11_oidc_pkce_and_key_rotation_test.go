@@ -17,8 +17,8 @@ import (
 	sdk "authz/pkg/sdk"
 )
 
-var _ = Describe("11 OIDC 1.0 PKCE + two_factor ACR + 密钥轮换", func() {
-	It("pkg/sdk 走通 S256 PKCE；轮换后旧 kid 在 verify_only 期仍可验签", func() {
+var _ = Describe("11 OIDC 1.0 PKCE + two_factor ACR + key rotation", func() {
+	It("pkg/sdk completes S256 PKCE; after rotation the old kid can still verify during the verify_only period", func() {
 		ctx := context.Background()
 		app, fiberApp := newTestApp(ctx)
 		defer app.Close()

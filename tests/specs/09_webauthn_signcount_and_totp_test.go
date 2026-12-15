@@ -11,8 +11,8 @@ import (
 	"authz/pkg/iam/authn"
 )
 
-var _ = Describe("09 WebAuthn SignCount 防克隆与 TOTP 防重放", func() {
-	It("同一个 TOTP 验证码二次提交被拒绝", func() {
+var _ = Describe("09 WebAuthn SignCount clone protection and TOTP replay protection", func() {
+	It("Submitting the same TOTP code a second time is rejected", func() {
 		ctx := context.Background()
 		app, fiberApp := newTestApp(ctx)
 		defer app.Close()
@@ -34,7 +34,7 @@ var _ = Describe("09 WebAuthn SignCount 防克隆与 TOTP 防重放", func() {
 		Expect(r2.Header.Get("Location")).To(ContainSubstring("err="))
 	})
 
-	It("ValidateTOTP 在 guard 层拒绝重放", func() {
+	It("ValidateTOTP rejects replay at the guard layer", func() {
 		ctx := context.Background()
 		secret, _ := authn.GenerateTOTPSecret()
 		code, _ := authn.TOTPCode(secret, time.Now())
@@ -46,7 +46,7 @@ var _ = Describe("09 WebAuthn SignCount 防克隆与 TOTP 防重放", func() {
 		Expect(ok).To(BeFalse())
 	})
 
-	It("硬件 Key SignCount 回退触发告警并拒绝认证", func() {
+	It("A hardware key SignCount regression triggers an alert and rejects authentication", func() {
 		ctx := context.Background()
 		svc, err := authn.NewWebAuthnService("localhost", "authz", []string{"http://localhost:8080"})
 		Expect(err).NotTo(HaveOccurred())

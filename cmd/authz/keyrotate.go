@@ -15,7 +15,7 @@ func keyrotateCmd() *cobra.Command {
 	var alg string
 	c := &cobra.Command{
 		Use:   "keyrotate",
-		Short: "信封加密 DEK 批量重加密（迁移到当前 KEK 版本）与 OIDC signing_keys 轮换",
+		Short: "Batch re-encrypt envelope DEKs (migrate to the current KEK version) and rotate OIDC signing_keys",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := loadCfg(cmd)
 			if err != nil {
@@ -32,7 +32,7 @@ func keyrotateCmd() *cobra.Command {
 			if _, err := iam.RotateKey(ctx, alg); err != nil {
 				return err
 			}
-			fmt.Println("OIDC 签名密钥已轮换")
+			fmt.Println("OIDC signing key rotated")
 			if oidcOnly {
 				return nil
 			}
@@ -40,12 +40,12 @@ func keyrotateCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			fmt.Printf("已重加密 %d 条信封记录到 key_version=%d\n", n, d.keys.CurrentVersion())
+			fmt.Printf("Re-encrypted %d envelope records to key_version=%d\n", n, d.keys.CurrentVersion())
 			return nil
 		},
 	}
-	c.Flags().BoolVar(&oidcOnly, "oidc-only", false, "仅轮换 OIDC 签名密钥")
-	c.Flags().StringVar(&alg, "alg", "EdDSA", "签名算法 EdDSA|RS256")
+	c.Flags().BoolVar(&oidcOnly, "oidc-only", false, "Only rotate OIDC signing keys")
+	c.Flags().StringVar(&alg, "alg", "EdDSA", "Signing algorithm EdDSA|RS256")
 	return c
 }
 

@@ -122,13 +122,13 @@ func ValidateOrigin(base string) error {
 		return err
 	}
 	if u.Scheme != "https" && u.Scheme != "http" {
-		return errors.New("connector: base_url 必须为 http(s) Origin")
+		return errors.New("connector: base_url must be an http(s) origin")
 	}
 	if u.Host == "" {
-		return errors.New("connector: base_url 缺少 host")
+		return errors.New("connector: base_url is missing host")
 	}
 	if (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" || u.User != nil {
-		return fmt.Errorf("connector: base_url 仅允许 Origin，不得包含路径/参数: %s", base)
+		return fmt.Errorf("connector: base_url must be an origin only and must not contain a path or query: %s", base)
 	}
 	return nil
 }

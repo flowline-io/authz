@@ -35,4 +35,4 @@ func CanFailover(method string, status int, err error, hasIdempotencyKey bool) b
 }
 
 // ErrNoCandidate means the pool has no available member.
-var ErrNoCandidate = errors.New("httpx: 账号池中没有可用的连接")
+var ErrNoCandidate = errors.New("httpx: no available connection in the account pool")

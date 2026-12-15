@@ -43,12 +43,12 @@ const (
 )
 
 var (
-	ErrVersionConflict = errors.New("auth: 乐观锁版本冲突")
-	ErrNotFound        = errors.New("auth: 连接不存在")
-	ErrLockTimeout     = errors.New("auth: 获取分布式锁超时")
-	ErrNoRefreshToken  = errors.New("auth: 连接没有 refresh_token")
-	ErrRefreshFailed   = errors.New("auth: 刷新失败")
-	ErrConnUnavailable = errors.New("auth: 连接不可用")
+	ErrVersionConflict = errors.New("auth: optimistic lock version conflict")
+	ErrNotFound        = errors.New("auth: connection not found")
+	ErrLockTimeout     = errors.New("auth: timed out acquiring distributed lock")
+	ErrNoRefreshToken  = errors.New("auth: connection has no refresh_token")
+	ErrRefreshFailed   = errors.New("auth: refresh failed")
+	ErrConnUnavailable = errors.New("auth: connection unavailable")
 )
 
 // TokenRepository is implemented by internal/store.

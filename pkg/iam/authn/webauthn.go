@@ -121,7 +121,7 @@ func (s *WebAuthnService) BeginLogin(u *WebAuthnUser) (*protocol.CredentialAsser
 	return s.wa.BeginLogin(u, webauthn.WithUserVerification(protocol.VerificationPreferred))
 }
 
-var ErrCloneDetected = errors.New("authn: WebAuthn SignCount 回退，疑似凭证克隆")
+var ErrCloneDetected = errors.New("authn: WebAuthn SignCount regressed; suspected credential clone")
 
 // FinishLogin finishes assertion verification and checks SignCount against cloning.
 func (s *WebAuthnService) FinishLogin(u *WebAuthnUser, sd webauthn.SessionData, body []byte) (*webauthn.Credential, error) {
@@ -150,5 +150,5 @@ func (s *WebAuthnService) FinishLogin(u *WebAuthnUser, sd webauthn.SessionData, 
 	return cred, nil
 }
 
-// EncodeCredentialID Base64URL。
+// EncodeCredentialID encodes a credential ID as Base64URL.
 func EncodeCredentialID(b []byte) string { return base64.RawURLEncoding.EncodeToString(b) }

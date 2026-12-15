@@ -16,10 +16,10 @@ import (
 )
 
 var (
-	ErrInvalidKey     = errors.New("auth: KEK 必须为 32 字节")
-	ErrDecrypt        = errors.New("auth: 解密失败（密钥错误、密文或 AAD 被篡改/跨行移植）")
-	ErrUnknownVersion = errors.New("auth: 未知的 key_version")
-	ErrNoKEK          = errors.New("auth: 未配置 KEK（AUTHZ_KEK 或 security.kek_file）")
+	ErrInvalidKey     = errors.New("auth: KEK must be 32 bytes")
+	ErrDecrypt        = errors.New("auth: decryption failed (wrong key, or ciphertext or AAD tampered/transplanted across rows)")
+	ErrUnknownVersion = errors.New("auth: unknown key_version")
+	ErrNoKEK          = errors.New("auth: KEK not configured (AUTHZ_KEK or security.kek_file)")
 )
 
 // AAD builds additional authenticated data bound to the row and key version: id + ":" + key_version.
@@ -100,7 +100,7 @@ func LoadKEK(file string) ([]byte, error) {
 	if file != "" {
 		b, err := os.ReadFile(file)
 		if err != nil {
-			return nil, fmt.Errorf("auth: 读取 kek_file 失败: %w", err)
+			return nil, fmt.Errorf("auth: failed to read kek_file: %w", err)
 		}
 		return ParseKEK(string(b))
 	}

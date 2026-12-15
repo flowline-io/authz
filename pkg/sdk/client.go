@@ -93,7 +93,7 @@ func (r *Response) Decode(v any) error {
 	return sonic.Unmarshal(b, v)
 }
 
-var ErrStatus = errors.New("authz sdk: 代理返回错误状态")
+var ErrStatus = errors.New("authz sdk: proxy returned an error status")
 
 func (t *Target) url(path, query string) string {
 	if !strings.HasPrefix(path, "/") {

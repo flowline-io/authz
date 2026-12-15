@@ -21,6 +21,6 @@ func (Provider) Fields() []ent.Field {
 		jsonbMap("auth_config"),
 		strSlice("allowed_hosts"),
 		field.Bool("stream_request").Default(false),
-		field.Int("rate_limit_qps").Default(0).NonNegative().Comment("第三方账号级总 QPS，0 表示不限制"),
+		field.Int("rate_limit_qps").Default(0).NonNegative().Comment("Third-party account-level total QPS; 0 means unlimited"),
 	}
 }

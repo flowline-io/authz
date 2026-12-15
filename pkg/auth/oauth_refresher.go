@@ -20,7 +20,7 @@ type OAuth2Refresher struct {
 
 func (r *OAuth2Refresher) Refresh(ctx context.Context, conn *Connection) (*Credentials, error) {
 	if r.Resolve == nil {
-		return nil, errors.New("auth: 未配置 OAuthConfigResolver")
+		return nil, errors.New("auth: OAuthConfigResolver not configured")
 	}
 	cfg, err := r.Resolve(ctx, conn)
 	if err != nil {

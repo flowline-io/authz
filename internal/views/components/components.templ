@@ -39,7 +39,7 @@ templ Table(cols []viewmodel.Column, rows [][]string) {
 		</thead>
 		<tbody>
 			if len(rows) == 0 {
-				<tr><td colspan={ strconv.Itoa(len(cols)) } class="muted">暂无数据</td></tr>
+				<tr><td colspan={ strconv.Itoa(len(cols)) } class="muted">No data</td></tr>
 			}
 			for _, r := range rows {
 				<tr>

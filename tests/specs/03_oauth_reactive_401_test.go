@@ -15,8 +15,8 @@ import (
 	"authz/pkg/httpx"
 )
 
-var _ = Describe("03 401 被动强制刷新", func() {
-	It("本地未过期但上游返回 401 时，合并刷新并自动重试成功", func() {
+var _ = Describe("03 Reactive 401 forced refresh", func() {
+	It("When the local token is not expired but upstream returns 401, refresh is coalesced and the retry succeeds", func() {
 		ctx := context.Background()
 		f := newFakeOAuth(true, false)
 		defer f.Close()

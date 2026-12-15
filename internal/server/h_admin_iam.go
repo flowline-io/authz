@@ -40,37 +40,37 @@ func (h *Admin) Rules(c fiber.Ctx) error {
 		return err
 	}
 	d := viewmodel.RulesData{SimURL: "/admin/rules/simulate"}
-	d.ResourcePage = viewmodel.ResourcePage{Page: page(a, c, "访问控制规则", "rules"),
-		Columns: []string{"优先级", "启用", "描述", "domains", "resources", "methods", "networks", "subjects", "策略"}}
+	d.ResourcePage = viewmodel.ResourcePage{Page: page(a, c, "Access Control Rules", "rules"),
+		Columns: []string{"Priority", "Enabled", "Description", "domains", "resources", "methods", "networks", "subjects", "Policy"}}
 	for _, r := range rows {
-		toggle := "停用"
+		toggle := "Disable"
 		if !r.Enabled {
-			toggle = "启用"
+			toggle = "Enable"
 		}
 		d.Rows = append(d.Rows, viewmodel.AdminRow{
 			Cells: []string{strconv.Itoa(r.Priority), strconv.FormatBool(r.Enabled), r.Description, strings.Join(r.Domains, ", "), strings.Join(r.Resources, ", "),
 				strings.Join(r.Methods, ", "), strings.Join(r.Networks, ", "), strings.Join(r.Subjects, ", "), string(r.Policy)},
 			Actions: []viewmodel.Action{
-				{Label: "上移", URL: "/admin/rules/" + r.ID.String() + "/up", Kind: "secondary"},
-				{Label: "下移", URL: "/admin/rules/" + r.ID.String() + "/down", Kind: "secondary"},
+				{Label: "Move up", URL: "/admin/rules/" + r.ID.String() + "/up", Kind: "secondary"},
+				{Label: "Move down", URL: "/admin/rules/" + r.ID.String() + "/down", Kind: "secondary"},
 				{Label: toggle, URL: "/admin/rules/" + r.ID.String() + "/toggle", Kind: "secondary"},
-				{Label: "删除", URL: "/admin/rules/" + r.ID.String() + "/delete", Kind: "danger"},
+				{Label: "Delete", URL: "/admin/rules/" + r.ID.String() + "/delete", Kind: "danger"},
 			},
 		})
 	}
 	d.CreateURL = "/admin/rules"
-	d.CreateText = "新建规则"
+	d.CreateText = "New rule"
 	d.Fields = []viewmodel.Field{
-		{Name: "priority", Label: "优先级（小者先匹配）", Type: "number", Value: "100"},
-		{Name: "description", Label: "描述"},
-		{Name: "domains", Label: "domains（支持 * 通配）"},
-		{Name: "resources", Label: "resources（URI 路径正则）", Placeholder: "^/admin/.*"},
+		{Name: "priority", Label: "Priority (lower values match first)", Type: "number", Value: "100"},
+		{Name: "description", Label: "Description"},
+		{Name: "domains", Label: "domains (supports * wildcard)"},
+		{Name: "resources", Label: "resources (URI path regex)", Placeholder: "^/admin/.*"},
 		{Name: "methods", Label: "methods"},
-		{Name: "networks", Label: "networks（CIDR）"},
+		{Name: "networks", Label: "networks (CIDR)"},
 		{Name: "subjects", Label: "subjects", Placeholder: "group:project_a_admins, user:alice"},
-		{Name: "policy", Label: "策略", Type: "select", Options: []string{"two_factor", "one_factor", "bypass", "deny"}},
-		{Name: "allow_header_authorization", Label: "允许 Basic Header 无状态 1FA", Type: "checkbox"},
-		{Name: "enabled", Label: "启用", Type: "checkbox", Value: "1"},
+		{Name: "policy", Label: "Policy", Type: "select", Options: []string{"two_factor", "one_factor", "bypass", "deny"}},
+		{Name: "allow_header_authorization", Label: "Allow stateless 1FA via Basic header", Type: "checkbox"},
+		{Name: "enabled", Label: "Enabled", Type: "checkbox", Value: "1"},
 	}
 	return Render(c, 200, admin.Rules(d))
 }
@@ -86,18 +86,18 @@ func (h *Admin) RuleCreate(c fiber.Ctx) error {
 		SetNetworks(rule.Networks).SetSubjects(splitList(c.FormValue("subjects"))).SetPolicy(accessrule.Policy(c.FormValue("policy"))).
 		SetAllowHeaderAuthorization(checked(c, "allow_header_authorization")).SetEnabled(checked(c, "enabled")).Save(c.Context())
 	if err != nil {
-		return back(c, "/admin/rules", "err", "保存失败: "+err.Error())
+		return back(c, "/admin/rules", "err", "Save failed: "+err.Error())
 	}
 	_ = a.ReloadRules(c.Context())
 	h.auditOp(c, "rule_create")
-	return back(c, "/admin/rules", "ok", "已创建")
+	return back(c, "/admin/rules", "ok", "Created")
 }
 
 func (h *Admin) RuleAction(c fiber.Ctx) error {
 	a := h.App
 	id, err := uuid.Parse(c.Params("id"))
 	if err != nil {
-		return back(c, "/admin/rules", "err", "无效 ID")
+		return back(c, "/admin/rules", "err", "Invalid ID")
 	}
 	switch c.Params("op") {
 	case "delete":
@@ -117,7 +117,7 @@ func (h *Admin) RuleAction(c fiber.Ctx) error {
 	}
 	_ = a.ReloadRules(c.Context())
 	h.auditOp(c, "rule_"+c.Params("op"))
-	return back(c, "/admin/rules", "ok", "已更新")
+	return back(c, "/admin/rules", "ok", "Updated")
 }
 
 // RuleSimulate is the policy simulation tester.
@@ -148,28 +148,28 @@ func (h *Admin) OIDCClients(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	p := viewmodel.ResourcePage{Page: page(a, c, "OIDC 客户端", "oidc"),
-		Columns: []string{"Client ID", "项目", "类型", "redirect_uris", "策略", "PKCE", "启用"}}
+	p := viewmodel.ResourcePage{Page: page(a, c, "OIDC Clients", "oidc"),
+		Columns: []string{"Client ID", "Project", "Type", "redirect_uris", "Policy", "PKCE", "Enabled"}}
 	for _, r := range rows {
 		p.Rows = append(p.Rows, viewmodel.AdminRow{
 			Cells:   []string{r.ClientID, r.ProjectID, string(r.ClientType), strings.Join(r.RedirectUris, ", "), string(r.AuthorizationPolicy), strconv.FormatBool(r.RequirePkce), strconv.FormatBool(r.Enabled)},
-			Actions: []viewmodel.Action{{Label: "删除", URL: "/admin/oidc-clients/" + r.ID.String() + "/delete", Kind: "danger"}},
+			Actions: []viewmodel.Action{{Label: "Delete", URL: "/admin/oidc-clients/" + r.ID.String() + "/delete", Kind: "danger"}},
 		})
 	}
 	keys, _ := a.Store.Ent.SigningKey.Query().Order(ent.Desc(signingkey.FieldCreatedAt)).All(c.Context())
 	for _, k := range keys {
-		p.Rows = append(p.Rows, viewmodel.AdminRow{Cells: []string{"[签名密钥] " + k.ID, string(k.Algorithm), string(k.Status), ftp(k.ExpiresAt), "", "", ""}})
+		p.Rows = append(p.Rows, viewmodel.AdminRow{Cells: []string{"[Signing key] " + k.ID, string(k.Algorithm), string(k.Status), ftp(k.ExpiresAt), "", "", ""}})
 	}
-	p.Extra = []viewmodel.Action{{Label: "轮换 OIDC 签名密钥", URL: "/admin/oidc-clients/rotate-keys"}}
+	p.Extra = []viewmodel.Action{{Label: "Rotate OIDC signing keys", URL: "/admin/oidc-clients/rotate-keys"}}
 	p.CreateURL = "/admin/oidc-clients"
 	p.Fields = []viewmodel.Field{
 		{Name: "client_id", Label: "Client ID", Required: true},
-		{Name: "name", Label: "名称"},
-		{Name: "project_id", Label: "项目 ID"},
-		{Name: "client_type", Label: "类型", Type: "select", Options: []string{"confidential", "public"}},
-		{Name: "redirect_uris", Label: "redirect_uris（逗号分隔，精确匹配）", Required: true},
+		{Name: "name", Label: "Name"},
+		{Name: "project_id", Label: "Project ID"},
+		{Name: "client_type", Label: "Type", Type: "select", Options: []string{"confidential", "public"}},
+		{Name: "redirect_uris", Label: "redirect_uris (comma-separated, exact match)", Required: true},
 		{Name: "scopes", Label: "scopes", Value: "openid, profile, email, groups"},
-		{Name: "authorization_policy", Label: "授权策略", Type: "select", Options: []string{"one_factor", "two_factor"}},
+		{Name: "authorization_policy", Label: "Authorization policy", Type: "select", Options: []string{"one_factor", "two_factor"}},
 		{Name: "consent_mode", Label: "Consent", Type: "select", Options: []string{"implicit", "explicit"}},
 	}
 	return Render(c, 200, admin.Resource(p))
@@ -202,14 +202,14 @@ func (h *Admin) OIDCClientCreate(c fiber.Ctx) error {
 		cr.SetClientSecretEncrypted(env.Ciphertext).SetDekEncrypted(env.EncryptedDEK).SetKeyVersion(env.KeyVersion)
 	}
 	if _, err := cr.Save(c.Context()); err != nil {
-		return back(c, "/admin/oidc-clients", "err", "保存失败: "+err.Error())
+		return back(c, "/admin/oidc-clients", "err", "Save failed: "+err.Error())
 	}
 	h.auditOp(c, "oidc_client_create")
 	if ctype == oidcclient.ClientTypeConfidential {
-		return Render(c, 200, admin.Secret(viewmodel.SecretNotice{Page: page(a, c, "OIDC 客户端已创建", "oidc"), Title: "Client Secret",
+		return Render(c, 200, admin.Secret(viewmodel.SecretNotice{Page: page(a, c, "OIDC client created", "oidc"), Title: "Client Secret",
 			Items: map[string]string{"client_id": c.FormValue("client_id"), "client_secret": secret}, Back: "/admin/oidc-clients"}))
 	}
-	return back(c, "/admin/oidc-clients", "ok", "已创建")
+	return back(c, "/admin/oidc-clients", "ok", "Created")
 }
 
 func (h *Admin) OIDCClientDelete(c fiber.Ctx) error {
@@ -217,15 +217,15 @@ func (h *Admin) OIDCClientDelete(c fiber.Ctx) error {
 		_ = h.App.Store.Ent.OIDCClient.DeleteOneID(id).Exec(c.Context())
 	}
 	h.auditOp(c, "oidc_client_delete")
-	return back(c, "/admin/oidc-clients", "ok", "已删除")
+	return back(c, "/admin/oidc-clients", "ok", "Deleted")
 }
 
 func (h *Admin) RotateKeys(c fiber.Ctx) error {
 	if _, err := h.App.IAM.RotateKey(c.Context(), "EdDSA"); err != nil {
-		return back(c, "/admin/oidc-clients", "err", "轮换失败: "+err.Error())
+		return back(c, "/admin/oidc-clients", "err", "Rotation failed: "+err.Error())
 	}
 	h.auditOp(c, "oidc_key_rotate")
-	return back(c, "/admin/oidc-clients", "ok", "签名密钥已轮换，旧密钥降级为 verify_only")
+	return back(c, "/admin/oidc-clients", "ok", "Signing key rotated; the old key was downgraded to verify_only")
 }
 
 // ---------- Webhooks ----------
@@ -236,12 +236,12 @@ func (h *Admin) Webhooks(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
-	p := viewmodel.ResourcePage{Page: page(a, c, "Webhook 事件中心", "webhooks"),
-		Columns: []string{"时间", "Event ID", "类型", "external_account_id", "项目", "状态", "重试", "最近错误"}}
+	p := viewmodel.ResourcePage{Page: page(a, c, "Webhook Events", "webhooks"),
+		Columns: []string{"Time", "Event ID", "Type", "external_account_id", "Project", "Status", "Retries", "Last error"}}
 	for _, r := range rows {
 		row := viewmodel.AdminRow{Cells: []string{ft(r.CreatedAt), r.EventID, r.EventType, r.ExternalAccountID, r.ProjectID, string(r.DeliveryStatus), strconv.Itoa(r.RetryCount), r.LastError}}
 		if r.DeliveryStatus == webhookevent.DeliveryStatusDead || r.DeliveryStatus == webhookevent.DeliveryStatusFailed {
-			row.Actions = []viewmodel.Action{{Label: "重放", URL: "/admin/webhooks/" + r.ID.String() + "/replay"}}
+			row.Actions = []viewmodel.Action{{Label: "Replay", URL: "/admin/webhooks/" + r.ID.String() + "/replay"}}
 		}
 		p.Rows = append(p.Rows, row)
 	}
@@ -252,11 +252,11 @@ func (h *Admin) WebhookReplay(c fiber.Ctx) error {
 	a := h.App
 	id, err := uuid.Parse(c.Params("id"))
 	if err != nil {
-		return back(c, "/admin/webhooks", "err", "无效 ID")
+		return back(c, "/admin/webhooks", "err", "Invalid ID")
 	}
 	ev, err := a.Webhooks.Event(c.Context(), id)
 	if err != nil {
-		return back(c, "/admin/webhooks", "err", "事件不存在")
+		return back(c, "/admin/webhooks", "err", "Event not found")
 	}
 	msg := webhook.InboundMessage{EventID: ev.EventID, AppID: ev.AppID.String(), EventType: ev.EventType, ExternalAccountID: ev.ExternalAccountID,
 		Payload: ev.Payload, ReceivedAt: time.Now().Unix(), ReplayOf: ev.ID.String(), OnlyProject: ev.ProjectID}
@@ -265,11 +265,11 @@ func (h *Admin) WebhookReplay(c fiber.Ctx) error {
 	}
 	b, _ := sonic.Marshal(msg)
 	if _, err := a.Bus.Publish(event.TopicWebhookInbound, b, map[string]string{"replay": "1"}); err != nil {
-		return back(c, "/admin/webhooks", "err", "重放入队失败")
+		return back(c, "/admin/webhooks", "err", "Failed to enqueue replay")
 	}
 	_ = a.Store.Ent.WebhookEvent.UpdateOneID(id).SetDeliveryStatus(webhookevent.DeliveryStatusPending).Exec(c.Context())
 	h.auditOp(c, "webhook_replay")
-	return back(c, "/admin/webhooks", "ok", "已提交重放")
+	return back(c, "/admin/webhooks", "ok", "Replay submitted")
 }
 
 // ---------- Audit ----------
@@ -299,8 +299,8 @@ func (h *Admin) Audit(c fiber.Ctx) error {
 		summary, _ := sonic.Marshal(r.RequestSummary)
 		out = append(out, viewmodel.AdminRow{Cells: []string{ft(r.CreatedAt), string(r.ActionType), r.Action, r.ActorUsername, string(r.AuthLevel), r.ProjectID, r.MatchedRuleID, r.ClientIP, strconv.Itoa(r.StatusCode), strconv.FormatInt(r.LatencyMs, 10) + "ms", string(redact.Body(summary))}})
 	}
-	cols := []string{"时间", "类型", "动作", "操作人", "认证等级", "项目", "命中规则", "IP", "状态码", "耗时", "摘要"}
-	return Render(c, 200, admin.Audit(page(a, c, "审计日志", "audit"), f, cols, out))
+	cols := []string{"Time", "Type", "Action", "Actor", "Auth level", "Project", "Matched rule", "IP", "Status code", "Duration", "Summary"}
+	return Render(c, 200, admin.Audit(page(a, c, "Audit Log", "audit"), f, cols, out))
 }
 
 // ---------- Playground ----------
@@ -326,14 +326,14 @@ func (h *Admin) playgroundTargets(c fiber.Ctx) []string {
 }
 
 func (h *Admin) Playground(c fiber.Ctx) error {
-	return Render(c, 200, admin.Playground(viewmodel.PlaygroundData{Page: page(h.App, c, "API 调试沙盒", "playground"), Targets: h.playgroundTargets(c)}))
+	return Render(c, 200, admin.Playground(viewmodel.PlaygroundData{Page: page(h.App, c, "API Playground", "playground"), Targets: h.playgroundTargets(c)}))
 }
 
 func (h *Admin) PlaygroundRun(c fiber.Ctx) error {
-	d := viewmodel.PlaygroundData{Page: page(h.App, c, "API 调试沙盒", "playground"), Targets: h.playgroundTargets(c)}
+	d := viewmodel.PlaygroundData{Page: page(h.App, c, "API Playground", "playground"), Targets: h.playgroundTargets(c)}
 	parts := strings.SplitN(c.FormValue("target"), "|", 3)
 	if len(parts) != 3 {
-		d.Status = "请选择目标"
+		d.Status = "Please select a target"
 		return Render(c, 200, admin.Playground(d))
 	}
 	// Server re-checks project ownership to prevent privilege escalation
@@ -344,7 +344,7 @@ func (h *Admin) PlaygroundRun(c fiber.Ctx) error {
 		}
 	}
 	if !ok {
-		return c.Status(403).SendString("无权调试该目标")
+		return c.Status(403).SendString("You are not allowed to debug this target")
 	}
 	method := strings.ToUpper(c.FormValue("method"))
 	if method == "" {
@@ -356,7 +356,7 @@ func (h *Admin) PlaygroundRun(c fiber.Ctx) error {
 	}
 	resp, _, err := h.Proxy.Execute(c.Context(), parts[0], parts[1], parts[2], &httpx.Request{Method: method, Path: path, RawQuery: query, Header: http.Header{}, Body: []byte(c.FormValue("body"))})
 	if err != nil {
-		d.Status = "错误"
+		d.Status = "Error"
 		d.Result = err.Error()
 	} else {
 		defer resp.Close()

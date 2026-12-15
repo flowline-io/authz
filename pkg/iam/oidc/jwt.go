@@ -19,7 +19,7 @@ import (
 // Claims are JWT claims.
 type Claims map[string]any
 
-var ErrInvalidToken = errors.New("oidc: 无效的令牌")
+var ErrInvalidToken = errors.New("oidc: invalid token")
 
 func b64(b []byte) string { return base64.RawURLEncoding.EncodeToString(b) }
 
@@ -72,7 +72,7 @@ func GenerateRSA() (privPEM, pubPEM string, err error) {
 func ParsePrivateKey(kid, alg, privPEM, status string) (*SigningKey, error) {
 	blk, _ := pem.Decode([]byte(privPEM))
 	if blk == nil {
-		return nil, errors.New("oidc: 无效的 PEM 私钥")
+		return nil, errors.New("oidc: invalid PEM private key")
 	}
 	k, err := x509.ParsePKCS8PrivateKey(blk.Bytes)
 	if err != nil {
@@ -85,7 +85,7 @@ func ParsePrivateKey(kid, alg, privPEM, status string) (*SigningKey, error) {
 	case *rsa.PrivateKey:
 		sk.Private, sk.Public = kk, &kk.PublicKey
 	default:
-		return nil, errors.New("oidc: 不支持的密钥类型")
+		return nil, errors.New("oidc: unsupported key type")
 	}
 	return sk, nil
 }
@@ -94,7 +94,7 @@ func ParsePrivateKey(kid, alg, privPEM, status string) (*SigningKey, error) {
 func ParsePublicKeyPEM(pubPEM string) (crypto.PublicKey, error) {
 	blk, _ := pem.Decode([]byte(pubPEM))
 	if blk == nil {
-		return nil, errors.New("oidc: 无效的 PEM 公钥")
+		return nil, errors.New("oidc: invalid PEM public key")
 	}
 	return x509.ParsePKIXPublicKey(blk.Bytes)
 }
@@ -122,7 +122,7 @@ func SignJWT(k *SigningKey, claims Claims) (string, error) {
 			return "", err
 		}
 	default:
-		return "", fmt.Errorf("oidc: 不支持的算法 %s", k.Algorithm)
+		return "", fmt.Errorf("oidc: unsupported algorithm %s", k.Algorithm)
 	}
 	return input + "." + b64(sig), nil
 }
@@ -152,7 +152,7 @@ func PublicJWK(kid, alg, pubPEM string) (JWK, error) {
 	case *rsa.PublicKey:
 		j.Kty, j.N, j.E = "RSA", b64(k.N.Bytes()), b64(big.NewInt(int64(k.E)).Bytes())
 	default:
-		return JWK{}, errors.New("oidc: 不支持的公钥类型")
+		return JWK{}, errors.New("oidc: unsupported public key type")
 	}
 	return j, nil
 }

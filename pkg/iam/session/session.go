@@ -58,7 +58,7 @@ func (s *SessionState) InGroup(g string) bool {
 	return false
 }
 
-var ErrNotFound = errors.New("session: 会话不存在或已过期")
+var ErrNotFound = errors.New("session: session not found or expired")
 
 // Store is implemented by internal/store Redis. Keys: session:{sha256(token)} and user_sessions:{user_id}.
 type Store interface {

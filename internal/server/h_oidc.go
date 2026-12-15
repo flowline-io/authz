@@ -78,7 +78,7 @@ func (h *OIDC) Authorize(c fiber.Ctx) error {
 		return c.Redirect().To("/portal/2fa?rd=" + url.QueryEscape(self))
 	case oidc.OutcomeConsentRequired:
 		name := res.Client.ClientID
-		return Render(c, 200, portal.Consent(viewmodel.ConsentData{Page: page(a, c, "授权确认", ""), ClientName: name, Scopes: strings.Fields(req.Scope), Query: rawQuery}))
+		return Render(c, 200, portal.Consent(viewmodel.ConsentData{Page: page(a, c, "Authorization confirmation", ""), ClientName: name, Scopes: strings.Fields(req.Scope), Query: rawQuery}))
 	}
 	if res.Redirect != "" && s != nil {
 		a.Audit.Write(storeAudit("oidc", "authorize", s))
@@ -152,7 +152,7 @@ func (h *OIDC) Revoke(c fiber.Ctx) error {
 	return c.SendStatus(200)
 }
 
-// Logout RP-initiated logout（SLO）。
+// Logout handles RP-initiated logout (SLO).
 func (h *OIDC) Logout(c fiber.Ctx) error {
 	a := h.App
 	if s := sess(c); s != nil {

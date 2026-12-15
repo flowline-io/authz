@@ -165,7 +165,7 @@ func (h *Proxy) Handle(c fiber.Ctx) error {
 	if err != nil {
 		switch {
 		case errors.Is(err, errForbidden):
-			return c.Status(403).JSON(fiber.Map{"error": "forbidden", "message": "项目未被授权访问该目标"})
+			return c.Status(403).JSON(fiber.Map{"error": "forbidden", "message": "The project is not authorized to access this target"})
 		case errors.Is(err, errMethodNotAllowed):
 			return c.Status(405).JSON(fiber.Map{"error": "method_not_allowed"})
 		case errors.Is(err, auth.ErrNotFound), ent.IsNotFound(err):

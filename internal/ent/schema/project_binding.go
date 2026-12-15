@@ -16,7 +16,7 @@ func (ProjectBinding) Fields() []ent.Field {
 		uuidID(),
 		field.String("project_id").NotEmpty(),
 		field.Enum("target_type").Values("connection", "pool"),
-		field.String("target_id").NotEmpty().Comment("connection/pool 的 slug"),
+		field.String("target_id").NotEmpty().Comment("slug of the connection/pool"),
 		strSlice("allowed_methods"),
 		field.Int("rate_limit_qps").Default(0).NonNegative(),
 	}

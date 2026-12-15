@@ -11,7 +11,7 @@ import (
 )
 
 func main() {
-	root := &cobra.Command{Use: "authz", Short: "authz 统一集成代理与身份认证平台"}
+	root := &cobra.Command{Use: "authz", Short: "authz unified integration proxy and identity authentication platform"}
 	config.Flags(root.PersistentFlags())
 	root.AddCommand(serveCmd(), migrateCmd(), bootstrapCmd(), keyrotateCmd(), versionCmd())
 	if err := root.Execute(); err != nil {

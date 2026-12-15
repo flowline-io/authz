@@ -12,8 +12,8 @@ import (
 	"authz/pkg/httpx"
 )
 
-var _ = Describe("06 SSRF 与信封 AAD 防篡改", func() {
-	It("拦截 ../ 路径穿越与编码绕过", func() {
+var _ = Describe("06 SSRF and envelope AAD tamper protection", func() {
+	It("Blocks ../ path traversal and encoding bypasses", func() {
 		for _, p := range []string{"/../etc", "/a/../../b", "/%2e%2e/secret", "/a/%2e%2e/%2e%2e/x", "/a\\b", "//evil.com/x", "/http://evil.com"} {
 			_, err := httpx.CleanRelativePath(p)
 			Expect(err).To(HaveOccurred(), p)
@@ -23,14 +23,14 @@ var _ = Describe("06 SSRF 与信封 AAD 防篡改", func() {
 		Expect(clean).To(Equal("/v1/models"))
 	})
 
-	It("base_url 必须仅为 Origin", func() {
+	It("base_url must be an origin only", func() {
 		Expect(connector.ValidateOrigin("https://api.openai.com")).To(Succeed())
 		Expect(connector.ValidateOrigin("https://api.openai.com/v1")).NotTo(Succeed())
 		_, err := httpx.BuildUpstreamURL("https://api.openai.com/v1", "", "/models", "")
 		Expect(err).To(HaveOccurred())
 	})
 
-	It("拦截内网/回环地址及不在白名单的 host", func() {
+	It("Blocks private/loopback addresses and hosts not in the allowlist", func() {
 		g := httpx.NewSSRFGuard(false, true)
 		for _, raw := range []string{"http://127.0.0.1/", "http://localhost/", "http://169.254.169.254/latest", "http://10.0.0.1/", "http://[::1]/"} {
 			u, _ := url.Parse(raw)
@@ -40,7 +40,7 @@ var _ = Describe("06 SSRF 与信封 AAD 防篡改", func() {
 		Expect(g.CheckURL(context.Background(), u, []string{"api.openai.com"})).To(HaveOccurred())
 	})
 
-	It("信封加密绑定 AAD，跨行移植或篡改版本解密失败", func() {
+	It("Envelope encryption is bound to AAD; decryption fails after cross-row transplant or version tampering", func() {
 		kek := make([]byte, 32)
 		kr, err := auth.NewKeyring(1, kek)
 		Expect(err).NotTo(HaveOccurred())

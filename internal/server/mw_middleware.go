@@ -123,7 +123,7 @@ func RBAC(a *App) fiber.Handler {
 		}
 		if s.UserScope != "staff" {
 			a.Audit.Write(store.AuditEntry{ActionType: "auth", Action: "admin_denied_external", ActorUserID: s.UserID, ActorUsername: s.Username, AuthLevel: s.AuthenticationLevel.String(), StatusCode: 403})
-			return c.Status(fiber.StatusForbidden).SendString("403 Forbidden：外部用户禁止访问管理台")
+			return c.Status(fiber.StatusForbidden).SendString("403 Forbidden: external users are not allowed to access the admin console")
 		}
 		if s.AuthenticationLevel < session.LevelTwoFactor {
 			return Challenge(c, "/portal/2fa", c.OriginalURL())
@@ -163,11 +163,11 @@ func CSRF(a *App) fiber.Handler {
 			got = c.FormValue("_csrf")
 		}
 		if expected == "" || got == "" || subtle.ConstantTimeCompare([]byte(expected), []byte(got)) != 1 {
-			return c.Status(fiber.StatusForbidden).SendString("403 Forbidden：CSRF 校验失败")
+			return c.Status(fiber.StatusForbidden).SendString("403 Forbidden: CSRF validation failed")
 		}
 		// Anonymous forms also accept the anonymous CSRF cookie
 		if s == nil && c.Cookies(anonCSRFCookie) == "" {
-			return c.Status(fiber.StatusForbidden).SendString("403 Forbidden：CSRF 校验失败")
+			return c.Status(fiber.StatusForbidden).SendString("403 Forbidden: CSRF validation failed")
 		}
 		return c.Next()
 	}

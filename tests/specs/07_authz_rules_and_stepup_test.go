@@ -11,8 +11,8 @@ import (
 	"authz/pkg/iam/authn"
 )
 
-var _ = Describe("07 ForwardAuth 策略引擎与 Step-up 升阶", func() {
-	It("验证 bypass / one_factor / two_factor / deny 规则链及 1FA -> 2FA 升阶", func() {
+var _ = Describe("07 ForwardAuth policy engine and step-up", func() {
+	It("Verifies the bypass / one_factor / two_factor / deny rule chain and 1FA -> 2FA step-up", func() {
 		ctx := context.Background()
 		app, fiberApp := newTestApp(ctx)
 		defer app.Close()

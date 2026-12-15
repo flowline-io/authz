@@ -80,7 +80,7 @@ func (c *OIDCClient) discover(ctx context.Context) (*discovery, error) {
 		return nil, err
 	}
 	if resp.StatusCode() != 200 {
-		return nil, fmt.Errorf("oidc: discovery 返回 %d", resp.StatusCode())
+		return nil, fmt.Errorf("oidc: discovery returned %d", resp.StatusCode())
 	}
 	var dd discovery
 	if err := sonic.Unmarshal(resp.Bytes(), &dd); err != nil {
@@ -162,7 +162,7 @@ func (c *OIDCClient) ExchangeCode(ctx context.Context, code, verifier string) (*
 		return nil, err
 	}
 	if resp.StatusCode() != 200 {
-		return nil, fmt.Errorf("oidc: token 端点返回 %d: %s", resp.StatusCode(), resp.String())
+		return nil, fmt.Errorf("oidc: token endpoint returned %d: %s", resp.StatusCode(), resp.String())
 	}
 	var ts TokenSet
 	if err := sonic.Unmarshal(resp.Bytes(), &ts); err != nil {
@@ -209,19 +209,19 @@ func verifySig(k jwk, alg string, signingInput, sig []byte) error {
 	switch alg {
 	case "EdDSA":
 		if k.Kty != "OKP" {
-			return errors.New("oidc: 密钥类型不匹配")
+			return errors.New("oidc: key type mismatch")
 		}
 		x, err := b64d(k.X)
 		if err != nil || len(x) != ed25519.PublicKeySize {
-			return errors.New("oidc: 无效的 Ed25519 公钥")
+			return errors.New("oidc: invalid Ed25519 public key")
 		}
 		if !ed25519.Verify(ed25519.PublicKey(x), signingInput, sig) {
-			return errors.New("oidc: 签名校验失败")
+			return errors.New("oidc: signature verification failed")
 		}
 		return nil
 	case "RS256":
 		if k.Kty != "RSA" {
-			return errors.New("oidc: 密钥类型不匹配")
+			return errors.New("oidc: key type mismatch")
 		}
 		n, err := b64d(k.N)
 		if err != nil {
@@ -235,7 +235,7 @@ func verifySig(k jwk, alg string, signingInput, sig []byte) error {
 		sum := sha256.Sum256(signingInput)
 		return rsa.VerifyPKCS1v15(pub, crypto.SHA256, sum[:], sig)
 	}
-	return fmt.Errorf("oidc: 不支持的算法 %s", alg)
+	return fmt.Errorf("oidc: unsupported algorithm %s", alg)
 }
 
 // Claims are ID Token claims.
@@ -243,7 +243,7 @@ type Claims map[string]any
 
 func (c Claims) String(k string) string { s, _ := c[k].(string); return s }
 
-var ErrIDToken = errors.New("oidc: ID Token 无效")
+var ErrIDToken = errors.New("oidc: invalid ID token")
 
 // VerifyIDToken verifies the signature locally and checks iss/aud/exp/acr.
 func (c *OIDCClient) VerifyIDToken(ctx context.Context, idToken string) (Claims, error) {
@@ -280,7 +280,7 @@ func (c *OIDCClient) VerifyIDToken(ctx context.Context, idToken string) (Claims,
 		k, ok = c.jwks[hdr.Kid]
 		c.mu.Unlock()
 		if !ok {
-			return nil, fmt.Errorf("%w: 未知 kid", ErrIDToken)
+			return nil, fmt.Errorf("%w: unknown kid", ErrIDToken)
 		}
 	}
 	if err := verifySig(k, hdr.Alg, []byte(parts[0]+"."+parts[1]), sig); err != nil {
@@ -295,16 +295,16 @@ func (c *OIDCClient) VerifyIDToken(ctx context.Context, idToken string) (Claims,
 		return nil, ErrIDToken
 	}
 	if claims.String("iss") != c.Issuer {
-		return nil, fmt.Errorf("%w: iss 不匹配", ErrIDToken)
+		return nil, fmt.Errorf("%w: iss mismatch", ErrIDToken)
 	}
 	if !audContains(claims["aud"], c.ClientID) {
-		return nil, fmt.Errorf("%w: aud 不匹配", ErrIDToken)
+		return nil, fmt.Errorf("%w: aud mismatch", ErrIDToken)
 	}
 	if exp, ok := claims["exp"].(float64); !ok || time.Now().Unix() > int64(exp)+60 {
-		return nil, fmt.Errorf("%w: 已过期", ErrIDToken)
+		return nil, fmt.Errorf("%w: expired", ErrIDToken)
 	}
 	if c.acr != "" && claims.String("acr") != c.acr {
-		return nil, fmt.Errorf("%w: acr 不满足要求 %s", ErrIDToken, c.acr)
+		return nil, fmt.Errorf("%w: acr does not satisfy requirement %s", ErrIDToken, c.acr)
 	}
 	return claims, nil
 }

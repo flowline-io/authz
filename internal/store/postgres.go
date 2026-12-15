@@ -31,7 +31,7 @@ type KeyringHolder struct{}
 func OpenPostgres(ctx context.Context, cfg config.DatabaseConfig) (*sql.DB, *ent.Client, error) {
 	pcfg, err := pgx.ParseConfig(cfg.DSN)
 	if err != nil {
-		return nil, nil, fmt.Errorf("store: 解析 DSN 失败: %w", err)
+		return nil, nil, fmt.Errorf("store: failed to parse DSN: %w", err)
 	}
 	db := stdlib.OpenDB(*pcfg)
 	if cfg.MaxOpenConns > 0 {
@@ -45,7 +45,7 @@ func OpenPostgres(ctx context.Context, cfg config.DatabaseConfig) (*sql.DB, *ent
 	defer cancel()
 	if err := db.PingContext(pctx); err != nil {
 		db.Close()
-		return nil, nil, fmt.Errorf("store: 连接 PostgreSQL 失败: %w", err)
+		return nil, nil, fmt.Errorf("store: failed to connect to PostgreSQL: %w", err)
 	}
 	drv := entsql.OpenDB(dialect.Postgres, db)
 	return db, ent.NewClient(ent.Driver(drv)), nil

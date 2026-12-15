@@ -78,8 +78,8 @@ func (r *Response) Close() error {
 }
 
 var (
-	ErrRateLimited = errors.New("httpx: 触发限流")
-	ErrUpstream    = errors.New("httpx: 上游请求失败")
+	ErrRateLimited = errors.New("httpx: rate limited")
+	ErrUpstream    = errors.New("httpx: upstream request failed")
 )
 
 // Engine is the proxy engine.

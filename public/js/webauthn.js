@@ -58,7 +58,7 @@
       };
       const done = await postJSON("/portal/webauthn/login/finish", payload);
       window.location.href = done.redirect || "/portal/security";
-    } catch (e) { showError("Passkey 验证失败：" + e.message); }
+    } catch (e) { showError("Passkey verification failed: " + e.message); }
   }
 
   async function register() {
@@ -82,7 +82,7 @@
       const label = labelEl && labelEl.value ? labelEl.value : "Passkey";
       const done = await postJSON("/portal/webauthn/register/finish?label=" + encodeURIComponent(label), payload);
       window.location.href = done.redirect || "/portal/security";
-    } catch (e) { showError("Passkey 注册失败：" + e.message); }
+    } catch (e) { showError("Passkey registration failed: " + e.message); }
   }
 
   document.addEventListener("DOMContentLoaded", function () {
@@ -91,7 +91,7 @@
     const r = document.getElementById("webauthn-register");
     if (r) r.addEventListener("click", register);
     document.querySelectorAll("[data-copy]").forEach(function (btn) {
-      btn.addEventListener("click", function () { navigator.clipboard.writeText(btn.getAttribute("data-copy")); btn.textContent = "已复制"; });
+      btn.addEventListener("click", function () { navigator.clipboard.writeText(btn.getAttribute("data-copy")); btn.textContent = "Copied"; });
     });
   });
 })();

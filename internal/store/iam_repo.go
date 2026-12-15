@@ -188,7 +188,7 @@ func (r *IAMRepo) ListVerifiableKeys(ctx context.Context) ([]oidc.StoredKey, err
 	return out, nil
 }
 
-var ErrNoActiveKey = errors.New("store: 没有 active 的 OIDC 签名密钥")
+var ErrNoActiveKey = errors.New("store: no active OIDC signing key")
 
 func (r *IAMRepo) ActiveKey(ctx context.Context) (*oidc.StoredKey, error) {
 	row, err := r.c.SigningKey.Query().Where(signingkey.StatusEQ(signingkey.StatusActive)).Order(ent.Desc(signingkey.FieldCreatedAt)).First(ctx)

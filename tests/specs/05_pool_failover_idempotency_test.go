@@ -19,7 +19,7 @@ type noCooldown struct{}
 func (noCooldown) Cool(context.Context, string, time.Duration) {}
 func (noCooldown) IsCooling(context.Context, string) bool      { return false }
 
-var _ = Describe("05 Pool Failover 幂等红线", func() {
+var _ = Describe("05 Pool failover idempotency rule", func() {
 	var hitsA, hitsB atomic.Int64
 	var mode atomic.Value // "429" | "500" | "timeout"
 	var srvA, srvB *httptest.Server
@@ -65,7 +65,7 @@ var _ = Describe("05 Pool Failover 幂等红线", func() {
 		return engine.DoPool(context.Background(), &httpx.Request{Method: method, Path: "/", Header: h}, "pool", "failover", members())
 	}
 
-	It("429 时无论方法都切换到下一个连接", func() {
+	It("On 429, switch to the next connection regardless of method", func() {
 		mode.Store("429")
 		for _, m := range []string{http.MethodGet, http.MethodPost, http.MethodPatch} {
 			hitsB.Store(0)
@@ -77,7 +77,7 @@ var _ = Describe("05 Pool Failover 幂等红线", func() {
 		}
 	})
 
-	It("500 时仅幂等方法或带 Idempotency-Key 才切换", func() {
+	It("On 500, switch only for idempotent methods or requests with Idempotency-Key", func() {
 		mode.Store("500")
 		resp, err := call(http.MethodGet, false)
 		Expect(err).NotTo(HaveOccurred())
@@ -97,7 +97,7 @@ var _ = Describe("05 Pool Failover 幂等红线", func() {
 		resp.Close()
 	})
 
-	It("超时时无幂等键的 POST/PATCH 严禁跨账号重试", func() {
+	It("On timeout, POST/PATCH without an idempotency key must not be retried across accounts", func() {
 		mode.Store("timeout")
 		hitsB.Store(0)
 		_, err := call(http.MethodPost, false)
@@ -115,7 +115,7 @@ var _ = Describe("05 Pool Failover 幂等红线", func() {
 		resp.Close()
 	})
 
-	It("CanFailover 规则表", func() {
+	It("CanFailover rule table", func() {
 		Expect(httpx.CanFailover("POST", 429, nil, false)).To(BeTrue())
 		Expect(httpx.CanFailover("POST", 401, nil, false)).To(BeTrue())
 		Expect(httpx.CanFailover("POST", 500, nil, false)).To(BeFalse())

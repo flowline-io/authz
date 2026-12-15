@@ -22,7 +22,7 @@ const (
 	MaxSkew         = 5 * time.Minute
 )
 
-var ErrBadSignature = errors.New("webhook: 签名校验失败")
+var ErrBadSignature = errors.New("webhook: signature verification failed")
 
 // VerifyUpstream verifies a third-party signature. style: github_sha256 | slack_v0 | plain | none.
 func VerifyUpstream(style, secret string, h http.Header, body []byte, now time.Time) error {
@@ -73,7 +73,7 @@ func VerifyUpstream(style, secret string, h http.Header, body []byte, now time.T
 		}
 		return nil
 	}
-	return fmt.Errorf("webhook: 未知的签名样式 %s", style)
+	return fmt.Errorf("webhook: unknown signature style %s", style)
 }
 
 func absDur(d time.Duration) time.Duration {

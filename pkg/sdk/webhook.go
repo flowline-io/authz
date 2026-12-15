@@ -18,8 +18,8 @@ const (
 )
 
 var (
-	ErrWebhookSignature = errors.New("authz sdk: webhook 签名无效")
-	ErrWebhookExpired   = errors.New("authz sdk: webhook 时间戳超出 5 分钟窗口")
+	ErrWebhookSignature = errors.New("authz sdk: invalid webhook signature")
+	ErrWebhookExpired   = errors.New("authz sdk: webhook timestamp is outside the 5-minute window")
 )
 
 // WebhookTolerance is the replay-protection time window.

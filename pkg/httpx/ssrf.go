@@ -12,8 +12,8 @@ import (
 )
 
 var (
-	ErrSSRF          = errors.New("httpx: SSRF 校验失败")
-	ErrPathTraversal = errors.New("httpx: 非法相对路径")
+	ErrSSRF          = errors.New("httpx: SSRF validation failed")
+	ErrPathTraversal = errors.New("httpx: illegal relative path")
 )
 
 // Resolver is injectable for tests.
@@ -76,7 +76,7 @@ func BuildUpstreamURL(baseURL, stripPrefix, relPath, rawQuery string) (*url.URL,
 		return nil, err
 	}
 	if (base.Path != "" && base.Path != "/") || base.RawQuery != "" {
-		return nil, fmt.Errorf("%w: base_url 必须仅为 Origin", ErrSSRF)
+		return nil, fmt.Errorf("%w: base_url must be an origin only", ErrSSRF)
 	}
 	clean, err := CleanRelativePath(relPath)
 	if err != nil {
@@ -136,14 +136,14 @@ func IsBlockedIP(ip netip.Addr) bool {
 // CheckURL validates scheme, allowed_hosts, and DNS resolution results.
 func (g *SSRFGuard) CheckURL(ctx context.Context, u *url.URL, allowedHosts []string) error {
 	if u.Scheme != "https" && !(u.Scheme == "http" && g.AllowHTTP) {
-		return fmt.Errorf("%w: 不允许的协议 %s", ErrSSRF, u.Scheme)
+		return fmt.Errorf("%w: scheme %s is not allowed", ErrSSRF, u.Scheme)
 	}
 	host := u.Hostname()
 	if host == "" {
-		return fmt.Errorf("%w: 缺少 host", ErrSSRF)
+		return fmt.Errorf("%w: missing host", ErrSSRF)
 	}
 	if !hostAllowed(host, allowedHosts) {
-		return fmt.Errorf("%w: host %s 不在 allowed_hosts 中", ErrSSRF, host)
+		return fmt.Errorf("%w: host %s is not in allowed_hosts", ErrSSRF, host)
 	}
 	if g.AllowPrivate {
 		return nil
@@ -159,12 +159,12 @@ func (g *SSRFGuard) CheckURL(ctx context.Context, u *url.URL, allowedHosts []str
 		var err error
 		addrs, err = r.LookupNetIP(ctx, "ip", host)
 		if err != nil {
-			return fmt.Errorf("%w: DNS 解析失败: %v", ErrSSRF, err)
+			return fmt.Errorf("%w: DNS resolution failed: %v", ErrSSRF, err)
 		}
 	}
 	for _, a := range addrs {
 		if IsBlockedIP(a) {
-			return fmt.Errorf("%w: %s 解析到受限地址 %s", ErrSSRF, host, a)
+			return fmt.Errorf("%w: %s resolves to a restricted address %s", ErrSSRF, host, a)
 		}
 	}
 	return nil

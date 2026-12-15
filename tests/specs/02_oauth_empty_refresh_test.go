@@ -10,8 +10,8 @@ import (
 	"authz/pkg/auth"
 )
 
-var _ = Describe("02 空 refresh_token 保留", func() {
-	It("上游不返回新 refresh_token 时完整保留 DB 原值", func() {
+var _ = Describe("02 Empty refresh_token is preserved", func() {
+	It("When upstream returns no new refresh_token, the original DB value is fully preserved", func() {
 		ctx := context.Background()
 		f := newFakeOAuth(false, true)
 		defer f.Close()

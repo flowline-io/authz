@@ -115,8 +115,8 @@ func Default() *Config {
 
 // Flags registers command-line flags.
 func Flags(fs *pflag.FlagSet) {
-	fs.StringP("config", "c", "authz.yaml", "配置文件路径")
-	fs.String("server.addr", "", "监听地址")
+	fs.StringP("config", "c", "authz.yaml", "Path to the config file")
+	fs.String("server.addr", "", "Listen address")
 }
 
 // Load reads config: defaults < file < env (AUTHZ_*) < flags.
@@ -189,7 +189,7 @@ func Load(fs *pflag.FlagSet) (*Config, error) {
 		for _, line := range strings.Split(string(f), "\n") {
 			l := strings.ToLower(strings.TrimSpace(line))
 			if strings.HasPrefix(l, "kek:") || strings.HasPrefix(l, "kek_base64:") || strings.HasPrefix(l, "master_key:") {
-				return nil, errors.New("config: 禁止在配置文件中写入 KEK，请使用 AUTHZ_KEK 或 security.kek_file")
+				return nil, errors.New("config: KEK must not be written in the config file; use AUTHZ_KEK or security.kek_file")
 			}
 		}
 	}
@@ -199,10 +199,10 @@ func Load(fs *pflag.FlagSet) (*Config, error) {
 // Validate validates configuration.
 func (c *Config) Validate() error {
 	if c.Database.DSN == "" {
-		return errors.New("config: database.dsn 不能为空")
+		return errors.New("config: database.dsn must not be empty")
 	}
 	if c.Redis.Addr == "" {
-		return errors.New("config: redis.addr 不能为空")
+		return errors.New("config: redis.addr must not be empty")
 	}
 	if c.Security.KEKVersion <= 0 {
 		c.Security.KEKVersion = 1

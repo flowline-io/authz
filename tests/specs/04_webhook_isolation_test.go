@@ -52,8 +52,8 @@ func testConfig() *config.Config {
 	return cfg
 }
 
-var _ = Describe("04 同 App 多账号 Webhook 隔离", func() {
-	It("按 external_account_id 路由，A 账号事件绝不投递给 B", func() {
+var _ = Describe("04 Webhook isolation across multiple accounts of the same App", func() {
+	It("Routes by external_account_id; events of account A are never delivered to B", func() {
 		ctx := context.Background()
 		app, err := server.New(ctx, testConfig(), env.Store, env.Keys)
 		Expect(err).NotTo(HaveOccurred())
