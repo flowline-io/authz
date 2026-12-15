@@ -22,7 +22,7 @@ import (
 	"resty.dev/v3"
 )
 
-// OIDCClient 标准 OIDC PKCE 客户端。
+// OIDCClient is a standard OIDC PKCE client.
 type OIDCClient struct {
 	Issuer       string
 	ClientID     string
@@ -56,7 +56,7 @@ type jwk struct {
 	Alg string `json:"alg"`
 }
 
-// NewOIDCClient 创建客户端。
+// NewOIDCClient creates a client.
 func NewOIDCClient(issuer, clientID, clientSecret, redirectURI string, scopes []string) *OIDCClient {
 	if len(scopes) == 0 {
 		scopes = []string{"openid", "profile", "email"}
@@ -65,7 +65,7 @@ func NewOIDCClient(issuer, clientID, clientSecret, redirectURI string, scopes []
 		HTTP: resty.New().SetTimeout(15 * time.Second), jwks: map[string]jwk{}}
 }
 
-// RequireACR 要求 ID Token 的 acr，例如 "two_factor"。
+// RequireACR requires an ID Token acr, e.g. "two_factor".
 func (c *OIDCClient) RequireACR(acr string) *OIDCClient { c.acr = acr; return c }
 
 func (c *OIDCClient) discover(ctx context.Context) (*discovery, error) {
@@ -98,14 +98,14 @@ func randString(n int) string {
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
-// GeneratePKCE 生成 verifier 与 S256 challenge。
+// GeneratePKCE generates a verifier and S256 challenge.
 func GeneratePKCE() (verifier, challenge string) {
 	verifier = randString(32)
 	sum := sha256.Sum256([]byte(verifier))
 	return verifier, base64.RawURLEncoding.EncodeToString(sum[:])
 }
 
-// AuthCodeURL 生成授权地址。返回 state 与 code_verifier，调用方需保存。
+// AuthCodeURL builds the authorize URL. Returns state and code_verifier for the caller to store.
 func (c *OIDCClient) AuthCodeURL(ctx context.Context, extraACR string) (authURL, state, verifier string, err error) {
 	d, err := c.discover(ctx)
 	if err != nil {
@@ -136,7 +136,7 @@ func (c *OIDCClient) AuthCodeURL(ctx context.Context, extraACR string) (authURL,
 	return d.AuthorizationEndpoint + sep + q.Encode(), state, verifier, nil
 }
 
-// TokenSet 令牌响应。
+// TokenSet is a token response.
 type TokenSet struct {
 	AccessToken  string `json:"access_token"`
 	TokenType    string `json:"token_type"`
@@ -146,7 +146,7 @@ type TokenSet struct {
 	Scope        string `json:"scope"`
 }
 
-// ExchangeCode 用授权码 + code_verifier 换取令牌。
+// ExchangeCode exchanges an authorization code + code_verifier for tokens.
 func (c *OIDCClient) ExchangeCode(ctx context.Context, code, verifier string) (*TokenSet, error) {
 	d, err := c.discover(ctx)
 	if err != nil {
@@ -238,14 +238,14 @@ func verifySig(k jwk, alg string, signingInput, sig []byte) error {
 	return fmt.Errorf("oidc: 不支持的算法 %s", alg)
 }
 
-// Claims ID Token 声明。
+// Claims are ID Token claims.
 type Claims map[string]any
 
 func (c Claims) String(k string) string { s, _ := c[k].(string); return s }
 
 var ErrIDToken = errors.New("oidc: ID Token 无效")
 
-// VerifyIDToken 本地验签并校验 iss/aud/exp/acr。
+// VerifyIDToken verifies the signature locally and checks iss/aud/exp/acr.
 func (c *OIDCClient) VerifyIDToken(ctx context.Context, idToken string) (Claims, error) {
 	parts := strings.Split(idToken, ".")
 	if len(parts) != 3 {

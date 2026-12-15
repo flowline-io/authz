@@ -11,7 +11,7 @@ import (
 	"authz/pkg/auth"
 )
 
-// TokenRepo 实现 pkg/auth.TokenRepository。
+// TokenRepo implements pkg/auth.TokenRepository.
 type TokenRepo struct {
 	c      *ent.Client
 	cipher *Cipher
@@ -36,7 +36,7 @@ func (r *TokenRepo) decode(row *ent.Connection) (*auth.Connection, error) {
 	return out, nil
 }
 
-// FindConnection 按 UUID 或 slug 查找。
+// FindConnection finds by UUID or slug.
 func (r *TokenRepo) FindConnection(ctx context.Context, idOrSlug string) (*ent.Connection, error) {
 	if id, err := uuid.Parse(idOrSlug); err == nil {
 		row, err := r.c.Connection.Get(ctx, id)
@@ -62,7 +62,7 @@ func (r *TokenRepo) GetConnection(ctx context.Context, id string) (*auth.Connect
 	return r.decode(row)
 }
 
-// UpdateCredentials 乐观锁更新：UPDATE connections SET ..., version = version + 1 WHERE id = $1 AND version = $2。
+// UpdateCredentials optimistic-lock update: UPDATE connections SET ..., version = version + 1 WHERE id = $1 AND version = $2.
 func (r *TokenRepo) UpdateCredentials(ctx context.Context, id string, expectedVersion int64, creds auth.Credentials, expiresAt time.Time) error {
 	uid, err := uuid.Parse(id)
 	if err != nil {
@@ -122,7 +122,7 @@ func (r *TokenRepo) ListExpiring(ctx context.Context, before time.Time) ([]*auth
 	return out, nil
 }
 
-// SetCredentials 管理台写入/轮换凭证（不校验版本）。
+// SetCredentials writes/rotates credentials from the admin console (no version check).
 func (r *TokenRepo) SetCredentials(ctx context.Context, id uuid.UUID, creds auth.Credentials) error {
 	env, err := r.cipher.SealJSON(id.String(), creds)
 	if err != nil {
@@ -139,7 +139,7 @@ func (r *TokenRepo) SetCredentials(ctx context.Context, id uuid.UUID, creds auth
 	return u.Exec(ctx)
 }
 
-// DecodeCredentials 解密连接凭证。
+// DecodeCredentials decrypts connection credentials.
 func (r *TokenRepo) DecodeCredentials(row *ent.Connection) (auth.Credentials, error) {
 	c, err := r.decode(row)
 	if err != nil {

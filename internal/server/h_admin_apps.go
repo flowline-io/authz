@@ -92,7 +92,7 @@ func (h *Admin) AppDelete(c fiber.Ctx) error {
 	return back(c, "/admin/apps", "ok", "已删除")
 }
 
-// AppAuthorize 生成上游 OAuth 授权地址并跳转。
+// AppAuthorize builds the upstream OAuth authorize URL and redirects.
 func (h *Admin) AppAuthorize(c fiber.Ctx) error {
 	a := h.App
 	id, err := uuid.Parse(c.Params("id"))

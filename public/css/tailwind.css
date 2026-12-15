@@ -1,4 +1,4 @@
-/* 预编译离线样式（Tailwind 风格工具类子集，无需 Node.js 构建） */
+/* Precompiled offline styles (Tailwind-like utility subset, no Node.js build) */
 *,*::before,*::after{box-sizing:border-box}
 html{font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;line-height:1.5;color:#1f2937;background:#f3f4f6}
 body{margin:0}

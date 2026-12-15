@@ -7,7 +7,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// WebhookEvent 9. Webhook 流水与 DLQ 重放记录。
+// WebhookEvent 9. Webhook pipeline and DLQ replay records.
 type WebhookEvent struct{ ent.Schema }
 
 func (WebhookEvent) Mixin() []ent.Mixin { return []ent.Mixin{TimeMixin{}} }

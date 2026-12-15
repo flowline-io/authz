@@ -6,7 +6,7 @@ import (
 	"entgo.io/ent/schema/field"
 )
 
-// User 11. 统一用户主表（Argon2id + TOTP 密文 + user_scope 隔离）。
+// User 11. Unified user master table (Argon2id + encrypted TOTP + user_scope isolation).
 type User struct{ ent.Schema }
 
 func (User) Mixin() []ent.Mixin { return []ent.Mixin{TimeMixin{}} }

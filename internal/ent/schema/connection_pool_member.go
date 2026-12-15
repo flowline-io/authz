@@ -7,7 +7,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// ConnectionPoolMember 5. 池成员权重/优先级。
+// ConnectionPoolMember 5. Pool member weight/priority.
 type ConnectionPoolMember struct{ ent.Schema }
 
 func (ConnectionPoolMember) Mixin() []ent.Mixin { return []ent.Mixin{TimeMixin{}} }

@@ -6,7 +6,7 @@ import (
 	"entgo.io/ent/schema/index"
 )
 
-// SigningKey 16. OIDC JWT 签名密钥轮换表。
+// SigningKey 16. OIDC JWT signing-key rotation table.
 type SigningKey struct{ ent.Schema }
 
 func (SigningKey) Mixin() []ent.Mixin { return []ent.Mixin{TimeMixin{}} }

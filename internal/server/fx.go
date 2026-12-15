@@ -10,7 +10,7 @@ import (
 	"authz/pkg/flog"
 )
 
-// RegisterLifecycle 由 fx 管理 Fiber 与后台 Worker 的有序启停。
+// RegisterLifecycle lets fx manage ordered start/stop of Fiber and background workers.
 func RegisterLifecycle(lc fx.Lifecycle, a *App) {
 	f := NewFiber(a)
 	workerCtx, cancel := context.WithCancel(context.Background())

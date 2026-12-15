@@ -1,4 +1,4 @@
-// Package viewmodel 定义视图层使用的纯数据结构，避免 views 依赖 internal/ent。
+// Package viewmodel defines pure data structures for the view layer so views do not depend on internal/ent.
 package viewmodel
 
 import "time"

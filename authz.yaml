@@ -1,9 +1,9 @@
-# authz 非密运行配置。KEK 主密钥严禁写入本文件或提交到 Git，
-# 只能通过环境变量 AUTHZ_KEK（base64 编码的 32 字节）或 security.kek_file 只读文件提供。
+# authz non-secret runtime config. Never write the KEK master key into this file or commit it to Git;
+# provide it only via env AUTHZ_KEK (base64-encoded 32 bytes) or the read-only file security.kek_file.
 server:
   addr: ":8080"
   external_url: "http://localhost:8080"
-  # 仅信任这些来源的 X-Forwarded-For 与 Remote-*，其余来源携带的 Remote-* 会被剥离
+  # Only trust X-Forwarded-For and Remote-* from these sources; Remote-* from others is stripped
   trusted_proxies: []
   shutdown_timeout: 15s
   body_limit_mb: 64
@@ -35,7 +35,7 @@ session:
 security:
   kek_file: ""
   kek_version: 1
-  # rd 跳转允许的外部域名（external_url 的域名默认允许）
+  # External domains allowed for rd redirects (external_url host is allowed by default)
   allowed_redirect_hosts: []
   regulation_max_retries: 5
   regulation_find_time: 2m
@@ -44,7 +44,7 @@ security:
 proxy:
   egress_proxy_url: ""
   timeout: 60s
-  # 仅本地开发/测试可开启
+  # enable only for local development/testing
   allow_private_upstream: false
   allow_insecure_http: false
 

@@ -6,16 +6,16 @@ import (
 	"time"
 )
 
-// AttemptStore Regulation 滑动窗口存储（Redis 实现）。
+// AttemptStore is the Regulation sliding-window store (Redis implementation).
 type AttemptStore interface {
-	// AddFailure 记录一次失败并返回窗口内失败次数。
+	// AddFailure records a failure and returns the failure count in the window.
 	AddFailure(ctx context.Context, key string, window time.Duration) (int, error)
 	BannedUntil(ctx context.Context, key string) (time.Time, bool, error)
 	Ban(ctx context.Context, key string, d time.Duration) error
 	Reset(ctx context.Context, key string) error
 }
 
-// Regulation 防爆破风控：按 (client_ip, username) 统计。
+// Regulation is brute-force protection: counted by (client_ip, username).
 type Regulation struct {
 	store      AttemptStore
 	MaxRetries int
@@ -40,13 +40,13 @@ func regKey(ip, username string) string {
 	return "reg:" + ip + ":" + strings.ToLower(username)
 }
 
-// IsLocked 判断是否处于锁定状态。
+// IsLocked reports whether the account is locked.
 func (r *Regulation) IsLocked(ctx context.Context, ip, username string) (bool, error) {
 	_, ok, err := r.store.BannedUntil(ctx, regKey(ip, username))
 	return ok, err
 }
 
-// Fail 记录失败；返回是否刚刚触发锁定。
+// Fail records a failure; returns whether a lock was just triggered.
 func (r *Regulation) Fail(ctx context.Context, ip, username string) (locked bool, err error) {
 	k := regKey(ip, username)
 	n, err := r.store.AddFailure(ctx, k, r.FindTime)
@@ -62,7 +62,7 @@ func (r *Regulation) Fail(ctx context.Context, ip, username string) (locked bool
 	return false, nil
 }
 
-// Success 成功后清除计数。
+// Success clears the counter after success.
 func (r *Regulation) Success(ctx context.Context, ip, username string) error {
 	return r.store.Reset(ctx, regKey(ip, username))
 }

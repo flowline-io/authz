@@ -27,7 +27,7 @@ var _ = Describe("09 WebAuthn SignCount 防克隆与 TOTP 防重放", func() {
 		Expect(r1.StatusCode).To(BeElementOf(302, 303))
 		Expect(r1.Header.Get("Location")).NotTo(ContainSubstring("err="))
 
-		// 第二个会话再次提交同一验证码
+		// a second session submits the same code again
 		b2 := newBrowser(fiberApp)
 		Expect(b2.login(u.Username, u.Password).StatusCode).To(BeElementOf(302, 303))
 		r2 := b2.submitTOTP(code)
@@ -51,14 +51,14 @@ var _ = Describe("09 WebAuthn SignCount 防克隆与 TOTP 防重放", func() {
 		svc, err := authn.NewWebAuthnService("localhost", "authz", []string{"http://localhost:8080"})
 		Expect(err).NotTo(HaveOccurred())
 		u := createUser(ctx, "dave", "staff")
-		// 预置一个 sign_count=5 的凭证；校验逻辑在 FinishLogin 中对比存储值。
+		// Seed a credential with sign_count=5; FinishLogin compares against the stored value.
 		credID := []byte("cred-clone-test")
 		Expect(env.Store.Ent.WebauthnCredential.Create().SetUserID(u.ID).SetCredentialID(credID).SetPublicKey([]byte{1, 2, 3}).SetSignCount(5).Exec(ctx)).To(Succeed())
 		row, err := env.Store.Ent.WebauthnCredential.Query().Where(webauthncredential.CredentialIDEQ(credID)).Only(ctx)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(row.SignCount).To(Equal(uint32(5)))
 
-		// 直接验证 SignCount 单调性判定函数所依赖的存储更新
+		// Directly verify the stored updates that the SignCount monotonicity check depends on
 		Expect(env.IAM_MarkClone(ctx, credID)).To(Succeed())
 		row, _ = env.Store.Ent.WebauthnCredential.Query().Where(webauthncredential.CredentialIDEQ(credID)).Only(ctx)
 		Expect(row.CloneWarning).To(BeTrue())

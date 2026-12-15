@@ -22,10 +22,10 @@ var (
 	ErrWebhookExpired   = errors.New("authz sdk: webhook 时间戳超出 5 分钟窗口")
 )
 
-// WebhookTolerance 防重放时间窗口。
+// WebhookTolerance is the replay-protection time window.
 var WebhookTolerance = 5 * time.Minute
 
-// SignWebhook 计算签名（与服务端一致）。
+// SignWebhook computes the signature (same as the server).
 func SignWebhook(secret, timestamp, eventID string, body []byte) string {
 	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write([]byte(timestamp + "." + eventID + "."))
@@ -33,12 +33,12 @@ func SignWebhook(secret, timestamp, eventID string, body []byte) string {
 	return "sha256=" + hex.EncodeToString(mac.Sum(nil))
 }
 
-// VerifyWebhook 校验 X-Authz-Signature 与 5 分钟时间窗口。
+// VerifyWebhook validates X-Authz-Signature and a 5-minute time window.
 func VerifyWebhook(projectWebhookSecret string, headers http.Header, rawBody []byte) error {
 	return VerifyWebhookAt(projectWebhookSecret, headers, rawBody, time.Now())
 }
 
-// VerifyWebhookAt 指定当前时间校验。
+// VerifyWebhookAt validates at a given current time.
 func VerifyWebhookAt(secret string, headers http.Header, rawBody []byte, now time.Time) error {
 	ts := headers.Get(HeaderEventTime)
 	sec, err := strconv.ParseInt(ts, 10, 64)

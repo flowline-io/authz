@@ -8,7 +8,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// WebauthnCredential 13. FIDO2 / Passkeys 凭证。
+// WebauthnCredential 13. FIDO2 / Passkeys credential.
 type WebauthnCredential struct{ ent.Schema }
 
 func (WebauthnCredential) Mixin() []ent.Mixin { return []ent.Mixin{TimeMixin{}} }

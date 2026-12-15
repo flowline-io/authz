@@ -1,9 +1,9 @@
-# APISIX forward-auth 对接参考配置
+# Reference APISIX forward-auth integration config
 routes:
   - uri: /*
     host: app-a.company.internal
     plugins:
-      # 入口剥离客户端伪造的可信头
+      # Strip client-forged trusted headers at the ingress
       proxy-rewrite:
         headers:
           set:

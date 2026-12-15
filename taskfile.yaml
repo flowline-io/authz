@@ -7,8 +7,8 @@ tasks:
   gen:
     desc: 生成 Ent Schema 与 Templ 模板代码
     cmds:
-      # 注意：ent v0.14.6 自带的 golang.org/x/tools v0.30 无法解析 Go 1.27 的导出数据，
-      # 因此这里使用以新版 x/tools 构建的 ent 工具（见 tools:ent）。
+      # Note: golang.org/x/tools v0.30 bundled with ent v0.14.6 cannot parse Go 1.27 export data,
+      # so use an ent tool built with a newer x/tools (see tools:ent).
       - go run github.com/a-h/templ/cmd/templ generate
       - ent generate --feature sql/upsert ./internal/ent/schema
 

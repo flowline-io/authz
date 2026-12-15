@@ -27,7 +27,7 @@ type ProjectBinding struct {
 	ProjectID string `json:"project_id,omitempty"`
 	// TargetType holds the value of the "target_type" field.
 	TargetType projectbinding.TargetType `json:"target_type,omitempty"`
-	// connection/pool 的 slug
+	// connection/pool slug
 	TargetID string `json:"target_id,omitempty"`
 	// AllowedMethods holds the value of the "allowed_methods" field.
 	AllowedMethods []string `json:"allowed_methods,omitempty"`

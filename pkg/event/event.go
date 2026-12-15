@@ -1,4 +1,4 @@
-// Package event 封装 Watermill + watermill-redisstream，用于 Webhook 分发、DLQ 与 SLO 广播。
+// Package event wraps Watermill + watermill-redisstream for webhook dispatch, DLQ, and SLO broadcast.
 package event
 
 import (
@@ -17,14 +17,14 @@ const (
 	TopicIAMLogout      = "iam.slo"
 )
 
-// Bus 事件总线。
+// Bus is the event bus.
 type Bus struct {
 	pub    message.Publisher
 	rdb    redis.UniversalClient
 	logger watermill.LoggerAdapter
 }
 
-// NewBus 创建 Redis Stream 发布者。
+// NewBus creates a Redis Stream publisher.
 func NewBus(rdb redis.UniversalClient) (*Bus, error) {
 	logger := watermill.NopLogger{}
 	pub, err := redisstream.NewPublisher(redisstream.PublisherConfig{Client: rdb, Maxlens: map[string]int64{}}, logger)
@@ -34,7 +34,7 @@ func NewBus(rdb redis.UniversalClient) (*Bus, error) {
 	return &Bus{pub: pub, rdb: rdb, logger: logger}, nil
 }
 
-// Publish 发布消息。
+// Publish publishes a message.
 func (b *Bus) Publish(topic string, payload []byte, metadata map[string]string) (string, error) {
 	msg := message.NewMessage(watermill.NewUUID(), payload)
 	for k, v := range metadata {
@@ -43,7 +43,7 @@ func (b *Bus) Publish(topic string, payload []byte, metadata map[string]string) 
 	return msg.UUID, b.pub.Publish(topic, msg)
 }
 
-// Subscriber 创建消费者组订阅者。
+// Subscriber creates a consumer-group subscriber.
 func (b *Bus) Subscriber(group, consumer string) (message.Subscriber, error) {
 	return redisstream.NewSubscriber(redisstream.SubscriberConfig{
 		Client:        b.rdb,
@@ -53,7 +53,7 @@ func (b *Bus) Subscriber(group, consumer string) (message.Subscriber, error) {
 	}, b.logger)
 }
 
-// Subscribe 订阅 topic。
+// Subscribe subscribes to a topic.
 func (b *Bus) Subscribe(ctx context.Context, group, consumer, topic string) (<-chan *message.Message, error) {
 	sub, err := b.Subscriber(group, consumer)
 	if err != nil {
@@ -62,5 +62,5 @@ func (b *Bus) Subscribe(ctx context.Context, group, consumer, topic string) (<-c
 	return sub.Subscribe(ctx, topic)
 }
 
-// Close 关闭发布者。
+// Close closes the publisher.
 func (b *Bus) Close() error { return b.pub.Close() }

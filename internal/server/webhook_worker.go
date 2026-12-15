@@ -18,7 +18,7 @@ import (
 	"authz/pkg/webhook"
 )
 
-// RunWebhookWorker 消费 webhook.inbound，仅向订阅该 connection 的项目投递；失败重试后入 DLQ。
+// RunWebhookWorker consumes webhook.inbound and delivers only to projects subscribed to that connection; failed retries go to the DLQ.
 func (a *App) RunWebhookWorker(ctx context.Context) error {
 	msgs, err := a.Bus.Subscribe(ctx, "authz-webhook", "worker-1", event.TopicWebhookInbound)
 	if err != nil {

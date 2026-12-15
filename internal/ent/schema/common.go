@@ -10,7 +10,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// TimeMixin 为所有表提供 created_at / updated_at。
+// TimeMixin provides created_at / updated_at for all tables.
 type TimeMixin struct{ mixin.Schema }
 
 // Fields of TimeMixin.

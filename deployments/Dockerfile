@@ -1,4 +1,4 @@
-# 多阶段构建：templ 生成 + go build CGO_ENABLED=0 -> distroless
+# Multi-stage build: templ generate + go build CGO_ENABLED=0 -> distroless
 FROM golang:1.27.4 AS build
 WORKDIR /src
 COPY go.mod go.sum go.work ./

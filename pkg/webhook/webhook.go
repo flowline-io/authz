@@ -1,4 +1,4 @@
-// Package webhook 实现第三方验签、Redis 幂等、按 external_account_id 路由与统一内部 HMAC 签发。
+// Package webhook implements third-party signature verification, Redis idempotency, routing by external_account_id, and unified internal HMAC signing.
 package webhook
 
 import (
@@ -24,7 +24,7 @@ const (
 
 var ErrBadSignature = errors.New("webhook: 签名校验失败")
 
-// VerifyUpstream 校验第三方签名。style: github_sha256 | slack_v0 | plain | none。
+// VerifyUpstream verifies a third-party signature. style: github_sha256 | slack_v0 | plain | none.
 func VerifyUpstream(style, secret string, h http.Header, body []byte, now time.Time) error {
 	switch style {
 	case "", "none":
@@ -83,7 +83,7 @@ func absDur(d time.Duration) time.Duration {
 	return d
 }
 
-// Sign 计算内部签名：hex(HMAC-SHA256(secret, timestamp + "." + eventID + "." + body))。
+// Sign computes the internal signature: hex(HMAC-SHA256(secret, timestamp + "." + eventID + "." + body)).
 func Sign(secret, timestamp, eventID string, body []byte) string {
 	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write([]byte(timestamp + "." + eventID + "."))
@@ -91,7 +91,7 @@ func Sign(secret, timestamp, eventID string, body []byte) string {
 	return "sha256=" + hex.EncodeToString(mac.Sum(nil))
 }
 
-// SignHeaders 生成内部投递请求头。
+// SignHeaders builds internal delivery request headers.
 func SignHeaders(secret, eventID string, body []byte, now time.Time) http.Header {
 	ts := strconv.FormatInt(now.Unix(), 10)
 	h := http.Header{}
@@ -101,13 +101,13 @@ func SignHeaders(secret, eventID string, body []byte, now time.Time) http.Header
 	return h
 }
 
-// Idempotency Redis SETNX 幂等去重。
+// Idempotency uses Redis SETNX for deduplication.
 type Idempotency interface {
-	// FirstSeen 首次出现返回 true。
+	// FirstSeen returns true the first time it is seen.
 	FirstSeen(ctx context.Context, key string, ttl time.Duration) (bool, error)
 }
 
-// InboundMessage 写入总线的消息。
+// InboundMessage is a message written to the bus.
 type InboundMessage struct {
 	EventID           string `json:"event_id"`
 	AppID             string `json:"app_id"`
@@ -120,7 +120,7 @@ type InboundMessage struct {
 	OnlyProject       string `json:"only_project,omitempty"`
 }
 
-// DeliveryMessage DLQ 消息。
+// DeliveryMessage is a DLQ message.
 type DeliveryMessage struct {
 	InboundMessage
 	ProjectID  string `json:"project_id"`

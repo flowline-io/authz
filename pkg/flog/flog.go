@@ -1,4 +1,4 @@
-// Package flog 封装 zerolog + lumberjack.v2 日志（叶子基础包）。
+// Package flog wraps zerolog + lumberjack.v2 logging (leaf foundation package).
 package flog
 
 import (
@@ -11,7 +11,7 @@ import (
 	"gopkg.in/natefinch/lumberjack.v2"
 )
 
-// Options 日志配置。
+// Options holds logging settings.
 type Options struct {
 	Level      string
 	File       string
@@ -24,7 +24,7 @@ type Options struct {
 
 var logger = zerolog.New(os.Stdout).With().Timestamp().Logger()
 
-// Init 初始化全局日志。
+// Init initializes the global logger.
 func Init(o Options) zerolog.Logger {
 	var writers []io.Writer
 	if o.Console || o.File == "" {
@@ -51,8 +51,8 @@ func Init(o Options) zerolog.Logger {
 	return logger
 }
 
-// L 返回全局 logger。
+// L returns the global logger.
 func L() *zerolog.Logger { return &logger }
 
-// SetOutput 用于测试替换输出。
+// SetOutput replaces output in tests.
 func SetOutput(w io.Writer) { logger = logger.Output(w) }

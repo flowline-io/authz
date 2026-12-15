@@ -1,4 +1,4 @@
-// Package redact 提供防日志泄漏的 SecretString 与响应/错误体脱敏器（叶子基础包）。
+// Package redact provides SecretString and response/error-body redactors to prevent log leakage (leaf foundation package).
 package redact
 
 import (
@@ -8,14 +8,14 @@ import (
 
 const Mask = "[REDACTED]"
 
-// SecretString 在任何格式化、JSON 序列化与 zerolog 输出中都只显示掩码。
+// SecretString shows only a mask in any formatting, JSON serialization, and zerolog output.
 type SecretString string
 
 func (s SecretString) String() string { return Mask }
 
 func (s SecretString) GoString() string { return Mask }
 
-// Reveal 返回明文，仅允许在加密/注入凭证等必要位置调用。
+// Reveal returns plaintext; call only where encryption/credential injection requires it.
 func (s SecretString) Reveal() string { return string(s) }
 
 func (s SecretString) IsZero() bool { return s == "" }
@@ -33,7 +33,7 @@ func (s *SecretString) UnmarshalJSON(b []byte) error {
 
 func (s SecretString) MarshalText() ([]byte, error) { return []byte(Mask), nil }
 
-// sensitiveKeys 为需要脱敏的字段名（小写比较）。
+// sensitiveKeys are field names that must be redacted (compared in lowercase).
 var sensitiveKeys = []string{
 	"password", "passwd", "secret", "token", "access_token", "refresh_token", "id_token",
 	"api_key", "apikey", "client_secret", "authorization", "cookie", "totp", "recovery_code",
@@ -47,7 +47,7 @@ var (
 	ghTokens = regexp.MustCompile(`\b(gh[pousr]_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9_\-]{16,}|xox[baprs]-[A-Za-z0-9\-]{10,})`)
 )
 
-// IsSensitiveKey 判断字段名是否敏感。
+// IsSensitiveKey reports whether a field name is sensitive.
 func IsSensitiveKey(k string) bool {
 	lk := strings.ToLower(k)
 	for _, s := range sensitiveKeys {
@@ -58,7 +58,7 @@ func IsSensitiveKey(k string) bool {
 	return false
 }
 
-// Body 对 JSON / 表单 / 文本响应或错误体进行脱敏。
+// Body redacts JSON / form / text response or error bodies.
 func Body(b []byte) []byte {
 	s := string(b)
 	s = jsonKV.ReplaceAllString(s, `"$1":"`+Mask+`"`)
@@ -68,10 +68,10 @@ func Body(b []byte) []byte {
 	return []byte(s)
 }
 
-// String 对字符串脱敏。
+// String redacts a string.
 func String(s string) string { return string(Body([]byte(s))) }
 
-// Headers 返回脱敏后的请求头副本。
+// Headers returns a redacted copy of request headers.
 func Headers(h map[string][]string) map[string][]string {
 	out := make(map[string][]string, len(h))
 	for k, v := range h {

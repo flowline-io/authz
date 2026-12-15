@@ -88,7 +88,7 @@ func Badge(text, kind string) templ.Component {
 	})
 }
 
-// StatusBadge 根据状态着色。
+// StatusBadge colors by status.
 func StatusBadge(status string) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -206,7 +206,7 @@ func Alert(kind, msg string) templ.Component {
 	})
 }
 
-// Table 通用表格。actions 为可选的操作列渲染。
+// Table is a generic table. actions is an optional action-column renderer.
 func Table(cols []viewmodel.Column, rows [][]string) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context

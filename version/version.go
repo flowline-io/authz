@@ -1,4 +1,4 @@
-// Package version 提供构建版本信息。
+// Package version provides build version information.
 package version
 
 import "runtime"

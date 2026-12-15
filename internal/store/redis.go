@@ -13,7 +13,7 @@ import (
 	"authz/pkg/iam/session"
 )
 
-// Redis 封装 go-redis 客户端：分布式锁、Token 热缓存、令牌桶限流、Regulation、Session、幂等。
+// Redis wraps the go-redis client: distributed locks, token hot cache, token-bucket limits, Regulation, Session, idempotency.
 type Redis struct {
 	Client redis.UniversalClient
 	Prefix string
@@ -35,7 +35,7 @@ func OpenRedis(ctx context.Context, cfg config.RedisConfig) (*Redis, error) {
 
 func (r *Redis) k(key string) string { return r.Prefix + key }
 
-// ---------- 分布式锁（Owner Token） ----------
+// ---------- Distributed lock (owner token) ----------
 
 var unlockScript = redis.NewScript(`
 if redis.call("GET", KEYS[1]) == ARGV[1] then
@@ -51,7 +51,7 @@ func (r *Redis) Release(ctx context.Context, key, owner string) error {
 	return unlockScript.Run(ctx, r.Client, []string{r.k("lock:" + key)}, owner).Err()
 }
 
-// ---------- Token 热缓存 ----------
+// ---------- Token hot cache ----------
 
 func (r *Redis) GetToken(ctx context.Context, connID string) (*auth.Credentials, error) {
 	b, err := r.Client.Get(ctx, r.k("token:"+connID)).Bytes()
@@ -80,7 +80,7 @@ func (r *Redis) DeleteToken(ctx context.Context, connID string) error {
 	return r.Client.Del(ctx, r.k("token:"+connID)).Err()
 }
 
-// ---------- 双层令牌桶（Redis Lua） ----------
+// ---------- Dual token bucket (Redis Lua) ----------
 
 var tokenBucketScript = redis.NewScript(`
 local rate = tonumber(ARGV[1])
@@ -98,7 +98,7 @@ redis.call("HSET", KEYS[1], "tokens", tokens, "ts", now)
 redis.call("PEXPIRE", KEYS[1], math.ceil(burst / rate * 1000) + 1000)
 return allowed`)
 
-// Allow 令牌桶限流；qps<=0 表示不限制。
+// Allow applies token-bucket rate limiting; qps<=0 means unlimited.
 func (r *Redis) Allow(ctx context.Context, key string, qps int) (bool, error) {
 	if qps <= 0 {
 		return true, nil
@@ -111,7 +111,7 @@ func (r *Redis) Allow(ctx context.Context, key string, qps int) (bool, error) {
 	return res == 1, nil
 }
 
-// IncrStat 统计计数（管理台 QPS/429 展示）。
+// IncrStat increments stats (admin QPS/429 display).
 func (r *Redis) IncrStat(ctx context.Context, name string) {
 	key := r.k("stat:" + name + ":" + time.Now().Format("2006010215"))
 	pipe := r.Client.TxPipeline()
@@ -126,7 +126,7 @@ func (r *Redis) GetStat(ctx context.Context, name string) int64 {
 	return n
 }
 
-// ---------- 池成员冷却 ----------
+// ---------- Pool member cooldown ----------
 
 func (r *Redis) Cool(ctx context.Context, connID string, d time.Duration) {
 	_ = r.Client.Set(ctx, r.k("cool:"+connID), "1", d).Err()
@@ -137,19 +137,19 @@ func (r *Redis) IsCooling(ctx context.Context, connID string) bool {
 	return n > 0
 }
 
-// ---------- Webhook 幂等 ----------
+// ---------- Webhook idempotency ----------
 
 func (r *Redis) FirstSeen(ctx context.Context, key string, ttl time.Duration) (bool, error) {
 	return r.Client.SetNX(ctx, r.k("idem:"+key), "1", ttl).Result()
 }
 
-// ---------- TOTP 防重放 ----------
+// ---------- TOTP replay protection ----------
 
 func (r *Redis) MarkUsed(ctx context.Context, userID string, step int64, ttl time.Duration) (bool, error) {
 	return r.Client.SetNX(ctx, r.k(fmt.Sprintf("totp_used:%s:%d", userID, step)), "1", ttl).Result()
 }
 
-// ---------- Regulation 滑动窗口 ----------
+// ---------- Regulation sliding window ----------
 
 func (r *Redis) AddFailure(ctx context.Context, key string, window time.Duration) (int, error) {
 	k := r.k(key + ":fails")
@@ -184,13 +184,13 @@ func (r *Redis) Reset(ctx context.Context, key string) error {
 	return r.Client.Del(ctx, r.k(key+":fails"), r.k(key+":ban")).Err()
 }
 
-// ---------- 通用 KV（WebAuthn challenge / 密码重置） ----------
+// ---------- Generic KV (WebAuthn challenge / password reset) ----------
 
 func (r *Redis) PutKV(ctx context.Context, key string, val []byte, ttl time.Duration) error {
 	return r.Client.Set(ctx, r.k("kv:"+key), val, ttl).Err()
 }
 
-// TakeKV 读取并删除（一次性消费）。
+// TakeKV reads and deletes (one-time consume).
 func (r *Redis) TakeKV(ctx context.Context, key string) ([]byte, error) {
 	b, err := r.Client.GetDel(ctx, r.k("kv:"+key)).Bytes()
 	if err == redis.Nil {

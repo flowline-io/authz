@@ -5,7 +5,7 @@ import (
 	"entgo.io/ent/schema/field"
 )
 
-// Project 6. 业务项目（Project A/B 及 Webhook 内部签发密钥）。
+// Project 6. Business project (Project A/B and webhook internal signing secret).
 type Project struct{ ent.Schema }
 
 func (Project) Mixin() []ent.Mixin { return []ent.Mixin{TimeMixin{}} }

@@ -6,7 +6,7 @@ import (
 	"entgo.io/ent/schema/index"
 )
 
-// AuditLog 10. 脱敏全链路审计（严禁落库明文凭据）。
+// AuditLog 10. Redacted end-to-end audit log (never persist plaintext credentials).
 type AuditLog struct{ ent.Schema }
 
 func (AuditLog) Mixin() []ent.Mixin { return []ent.Mixin{TimeMixin{}} }

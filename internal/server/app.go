@@ -1,4 +1,4 @@
-// Package server 为 Fiber v3 接入层与路由编排。
+// Package server is the Fiber v3 ingress layer and route orchestration.
 package server
 
 import (
@@ -23,7 +23,7 @@ import (
 	"authz/pkg/notify"
 )
 
-// App 聚合所有依赖。
+// App aggregates all dependencies.
 type App struct {
 	Cfg      *config.Config
 	Store    *store.Store
@@ -53,7 +53,7 @@ type oauthState struct {
 	ReturnTo  string
 }
 
-// New 构建 App。
+// New builds an App.
 func New(ctx context.Context, cfg *config.Config, st *store.Store, kr *auth.Keyring) (*App, error) {
 	cipher := &store.Cipher{KR: kr}
 	a := &App{Cfg: cfg, Store: st, Cipher: cipher, Keys: kr}
@@ -107,7 +107,7 @@ func New(ctx context.Context, cfg *config.Config, st *store.Store, kr *auth.Keyr
 	return a, nil
 }
 
-// ReloadRules 重新加载并编译访问规则快照。
+// ReloadRules reloads and compiles the access-rules snapshot.
 func (a *App) ReloadRules(ctx context.Context) error {
 	rules, err := a.IAM.LoadRules(ctx)
 	if err != nil {
@@ -116,7 +116,7 @@ func (a *App) ReloadRules(ctx context.Context) error {
 	return a.Rules.Load(rules)
 }
 
-// resolveOAuthConfig 解析连接所属 App 的 OAuth2 配置。
+// resolveOAuthConfig resolves the OAuth2 config of the connection's App.
 func (a *App) resolveOAuthConfig(ctx context.Context, conn *auth.Connection) (*oauth2.Config, error) {
 	prov, err := a.Store.Ent.Provider.Get(ctx, conn.ProviderID)
 	if err != nil {
@@ -147,7 +147,7 @@ func (a *App) resolveOAuthConfig(ctx context.Context, conn *auth.Connection) (*o
 	return cfg, nil
 }
 
-// SafeRedirect 校验 rd 跳转地址，防止开放重定向。允许：站内相对路径，或白名单域名的绝对 URL。
+// SafeRedirect validates the rd redirect target against open redirects. Allowed: same-site relative paths, or absolute URLs on whitelisted domains.
 func (a *App) SafeRedirect(rd, fallback string) string {
 	if rd == "" {
 		return fallback
@@ -183,10 +183,10 @@ func (a *App) SafeRedirect(rd, fallback string) string {
 	return fallback
 }
 
-// Close 释放资源。
+// Close releases resources.
 func (a *App) Close() {
 	a.Audit.Close()
 	_ = a.Engine.Close()
-	// 注意：watermill-redisstream 的 Publisher.Close 会关闭共享的 Redis 客户端，
-	// Redis 客户端由 Store 统一管理并在 Store.Close 中关闭。
+	// Note: watermill-redisstream Publisher.Close closes the shared Redis client,
+	// The Redis client is owned by Store and closed in Store.Close.
 }

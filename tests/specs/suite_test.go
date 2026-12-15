@@ -1,4 +1,4 @@
-// Package specs 为 11 个 Ginkgo/v2 + Gomega + Testcontainers 集成测试。
+// Package specs contains 11 Ginkgo/v2 + Gomega + Testcontainers integration tests.
 package specs
 
 import (

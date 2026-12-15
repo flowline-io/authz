@@ -41,7 +41,7 @@ func (r *WebhookRepo) ProviderByID(ctx context.Context, id string) (*ent.Provide
 	return r.c.Provider.Query().Where(provider.IDEQ(id)).Only(ctx)
 }
 
-// ConnectionByExternalAccount 按 app_id + external_account_id 精确路由。
+// ConnectionByExternalAccount routes exactly by app_id + external_account_id.
 func (r *WebhookRepo) ConnectionByExternalAccount(ctx context.Context, appID uuid.UUID, ext string) (*ent.Connection, error) {
 	return r.c.Connection.Query().Where(connection.AppIDEQ(appID), connection.ExternalAccountIDEQ(ext)).First(ctx)
 }
@@ -64,7 +64,7 @@ func (r *WebhookRepo) Subscriptions(ctx context.Context, connID uuid.UUID) ([]Su
 	return out, nil
 }
 
-// ProjectSigningSecret 解密项目内部签发密钥。
+// ProjectSigningSecret decrypts the project's internal signing secret.
 func (r *WebhookRepo) ProjectSigningSecret(ctx context.Context, projectID string) (string, error) {
 	p, err := r.c.Project.Query().Where(project.IDEQ(projectID)).Only(ctx)
 	if err != nil {

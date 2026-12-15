@@ -1,4 +1,4 @@
-// Package store 实现持久化层：pgxpool -> ent、go-redis、乐观锁更新，并实现 pkg/auth 与 pkg/iam 声明的接口。
+// Package store implements persistence: pgxpool -> ent, go-redis, optimistic-lock updates, and the interfaces declared by pkg/auth and pkg/iam.
 package store
 
 import (
@@ -16,7 +16,7 @@ import (
 	"authz/pkg/config"
 )
 
-// Store 聚合数据库与 Redis。
+// Store aggregates the database and Redis.
 type Store struct {
 	DB    *sql.DB
 	Ent   *ent.Client
@@ -24,10 +24,10 @@ type Store struct {
 	Keys  *KeyringHolder
 }
 
-// KeyringHolder 占位（密钥环由上层注入）。
+// KeyringHolder is a placeholder (keyring is injected by the upper layer).
 type KeyringHolder struct{}
 
-// OpenPostgres 创建 pgx 连接池并桥接为 ent.Client。
+// OpenPostgres creates a pgx pool and bridges it to ent.Client.
 func OpenPostgres(ctx context.Context, cfg config.DatabaseConfig) (*sql.DB, *ent.Client, error) {
 	pcfg, err := pgx.ParseConfig(cfg.DSN)
 	if err != nil {
@@ -51,12 +51,12 @@ func OpenPostgres(ctx context.Context, cfg config.DatabaseConfig) (*sql.DB, *ent
 	return db, ent.NewClient(ent.Driver(drv)), nil
 }
 
-// Migrate 执行 Ent Schema 迁移与索引检查。
+// Migrate runs Ent schema migration and index checks.
 func (s *Store) Migrate(ctx context.Context) error {
 	return s.Ent.Schema.Create(ctx)
 }
 
-// Ping 健康检查。
+// Ping is a health check.
 func (s *Store) Ping(ctx context.Context) error {
 	if err := s.DB.PingContext(ctx); err != nil {
 		return err
@@ -64,7 +64,7 @@ func (s *Store) Ping(ctx context.Context) error {
 	return s.Redis.Client.Ping(ctx).Err()
 }
 
-// Close 关闭资源。
+// Close closes resources.
 func (s *Store) Close() error {
 	var err error
 	if s.Ent != nil {

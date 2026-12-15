@@ -15,7 +15,7 @@ import (
 	"authz/pkg/auth"
 )
 
-// fakeOAuth 模拟上游 token 端点，统计刷新次数。
+// fakeOAuth mocks the upstream token endpoint and counts refreshes.
 type fakeOAuth struct {
 	srv           *httptest.Server
 	refreshCalls  atomic.Int64

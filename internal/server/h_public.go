@@ -62,7 +62,7 @@ func (h *Public) Webhook(c fiber.Ctx) error {
 		return c.Status(401).JSON(fiber.Map{"error": "invalid_signature"})
 	}
 
-	// Slack URL 验证
+	// Slack URL verification
 	var probe map[string]any
 	if sonic.Unmarshal(body, &probe) == nil {
 		if t, _ := probe["type"].(string); t == "url_verification" {
@@ -84,7 +84,7 @@ func (h *Public) Webhook(c fiber.Ctx) error {
 		eventID = hex.EncodeToString(sum[:16])
 	}
 
-	// 幂等去重
+	// idempotent deduplication
 	fresh, err := a.Store.Redis.FirstSeen(c.Context(), "webhook:"+appID.String()+":"+eventID, 24*time.Hour)
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "idempotency_error"})
@@ -100,7 +100,7 @@ func (h *Public) Webhook(c fiber.Ctx) error {
 			msg.ConnectionID = conn.ID.String()
 		}
 	} else {
-		// 未配置账号提取路径：若该 App 只绑定一个连接则直接归属
+		// No account extraction path configured: if the App has exactly one connection, attribute to it directly
 		conns, _ := a.Store.Ent.Connection.Query().Where(connection.AppIDEQ(appID)).Limit(2).All(c.Context())
 		if len(conns) == 1 {
 			msg.ConnectionID = conns[0].ID.String()
@@ -118,7 +118,7 @@ func (h *Public) Webhook(c fiber.Ctx) error {
 
 	if msg.ConnectionID != "" {
 		payload, _ := sonic.Marshal(msg)
-		// 请求结束后 Fiber 会复用 Context，这里使用脱离取消的上下文写总线
+		// Fiber may reuse Context after the request ends; write to the bus with a context detached from cancel
 		pubCtx := context.WithoutCancel(c.Context())
 		if _, err := a.Bus.Publish(event.TopicWebhookInbound, payload, nil); err != nil {
 			_ = pubCtx
@@ -184,7 +184,7 @@ func (h *Public) OAuthCallback(c fiber.Ctx) error {
 	creds := auth.Credentials{AccessToken: tok.AccessToken, RefreshToken: tok.RefreshToken, TokenType: tok.TokenType, ExpiresAt: tok.Expiry}
 	connID, err := uuid.Parse(st.ConnectionID)
 	if err != nil {
-		// 新建连接
+		// create a new connection
 		slug := ap.Slug + "-" + tok.AccessToken[:0] + time.Now().Format("20060102150405")
 		row, cerr := a.Store.Ent.Connection.Create().SetSlug(slug).SetProviderID(ap.ProviderID).SetAppID(ap.ID).SetDisplayName(ap.DisplayName).Save(c.Context())
 		if cerr != nil {

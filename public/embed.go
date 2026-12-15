@@ -1,4 +1,4 @@
-// Package public 通过 embed.FS 内嵌离线静态资源（零 Node.js 构建链）。
+// Package public embeds offline static assets via embed.FS (zero Node.js build chain).
 package public
 
 import "embed"

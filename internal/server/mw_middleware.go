@@ -1,4 +1,4 @@
-// Package middleware 提供项目令牌、会话、RBAC、CSRF、可信代理与审计中间件。
+// Package middleware provides project-token, session, RBAC, CSRF, trusted-proxy, and audit middleware.
 package server
 
 import (
@@ -29,10 +29,10 @@ const (
 
 var trustedHeaders = []string{"Remote-User", "Remote-Groups", "Remote-Name", "Remote-Email"}
 
-// TrustProxy 剥离不可信来源携带的 Remote-* 头，并提取真实 ClientIP（仅信任配置的代理）。
+// TrustProxy strips Remote-* headers from untrusted sources and extracts the real ClientIP (only configured proxies are trusted).
 func TrustProxy(trusted []string) fiber.Handler {
 	return func(c fiber.Ctx) error {
-		peer := c.Req().IP() // 直连对端地址（不受 X-Forwarded-For 影响的远端）
+		peer := c.Req().IP() // direct peer address (remote unaffected by X-Forwarded-For)
 		if !ipTrusted(peer, trusted) {
 			for _, h := range trustedHeaders {
 				c.Request().Header.Del(h)
@@ -74,14 +74,14 @@ func ipTrusted(ip string, trusted []string) bool {
 	return false
 }
 
-// Session 解析 HttpOnly Cookie Session。required=false 时允许匿名继续。
+// Session parses the HttpOnly cookie session. When required=false, anonymous requests may continue.
 func Session(a *App, required bool, loginPath string) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		tok := c.Cookies(a.Cfg.Session.CookieName)
 		if tok != "" {
 			s, id, err := a.Sessions.Get(c.Context(), tok)
 			if err == nil && s != nil {
-				// 用户被禁用/锁定后会话立即失效
+				// Sessions become invalid immediately after the user is disabled/locked
 				if u, uerr := a.IAM.GetUser(c.Context(), parseUUID(s.UserID)); uerr == nil && string(u.Status) != "active" {
 					_, _ = a.Sessions.RevokeAll(c.Context(), s.UserID)
 					s = nil
@@ -101,7 +101,7 @@ func Session(a *App, required bool, loginPath string) fiber.Handler {
 	}
 }
 
-// Challenge 未认证时的统一响应：HTMX 请求返回 HX-Redirect，否则 302。
+// Challenge is the unified unauthenticated response: HTMX requests get HX-Redirect, otherwise 302.
 func Challenge(c fiber.Ctx, loginPath, rd string) error {
 	target := loginPath + "?rd=" + url.QueryEscape(rd)
 	if c.Get("HX-Request") == "true" {
@@ -114,7 +114,7 @@ func Challenge(c fiber.Ctx, loginPath, rd string) error {
 	return c.Redirect().Status(fiber.StatusFound).To(target)
 }
 
-// RBAC 校验 staff 身份与 two_factor 等级（/admin/* 双重保护）。external 用户硬隔离禁止进入。
+// RBAC checks staff identity and two_factor level (/admin/* double protection). external users are hard-isolated and blocked.
 func RBAC(a *App) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		s, _ := c.Locals(LocalsSession).(*session.SessionState)
@@ -138,7 +138,7 @@ func randomToken() string {
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
-// CSRF Double-Submit 防护：会话 CSRF Token（或匿名 Cookie）必须与表单 _csrf / 头 X-CSRF-Token 一致。
+// CSRF double-submit protection: the session CSRF token (or anonymous cookie) must match form _csrf / header X-CSRF-Token.
 func CSRF(a *App) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		s, _ := c.Locals(LocalsSession).(*session.SessionState)
@@ -165,7 +165,7 @@ func CSRF(a *App) fiber.Handler {
 		if expected == "" || got == "" || subtle.ConstantTimeCompare([]byte(expected), []byte(got)) != 1 {
 			return c.Status(fiber.StatusForbidden).SendString("403 Forbidden：CSRF 校验失败")
 		}
-		// 匿名表单也接受匿名 cookie 提交
+		// Anonymous forms also accept the anonymous CSRF cookie
 		if s == nil && c.Cookies(anonCSRFCookie) == "" {
 			return c.Status(fiber.StatusForbidden).SendString("403 Forbidden：CSRF 校验失败")
 		}
@@ -173,13 +173,13 @@ func CSRF(a *App) fiber.Handler {
 	}
 }
 
-// ProjectPrincipal 项目身份。
+// ProjectPrincipal is the project identity.
 type ProjectPrincipal struct {
 	ID   string
 	Name string
 }
 
-// ProjectToken 校验 /v1/proxy/* 的 X-Project-Token。
+// ProjectToken validates X-Project-Token for /v1/proxy/*.
 func ProjectToken(a *App) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		tok := c.Get("X-Project-Token")
@@ -200,7 +200,7 @@ func ProjectToken(a *App) fiber.Handler {
 	}
 }
 
-// Audit 采集请求耗时与状态码。
+// Audit records request latency and status code.
 func Audit(a *App) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		start := time.Now()

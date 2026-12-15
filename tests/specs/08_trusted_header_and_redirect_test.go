@@ -16,7 +16,7 @@ var _ = Describe("08 可信头防伪造与 Open Redirect", func() {
 		ctx := context.Background()
 		app, fiberApp := newTestApp(ctx)
 		defer app.Close()
-		// 测试配置未设置 trusted_proxies，因此任何来源都不可信
+		// Test config does not set trusted_proxies, so no source is trusted
 		req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
 		req.Header.Set("Remote-User", "admin")
 		req.Header.Set("Remote-Groups", "super_admins")

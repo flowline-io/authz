@@ -1,4 +1,4 @@
-// Package oidc 实现轻量 OIDC 1.0 Provider（AuthCode+PKCE S256、EdDSA/RS256、JWKS、Revoke、SLO），不依赖 fosite/dex。
+// Package oidc implements a lightweight OIDC 1.0 Provider (AuthCode+PKCE S256, EdDSA/RS256, JWKS, Revoke, SLO) without fosite/dex.
 package oidc
 
 import (
@@ -16,10 +16,10 @@ import (
 	"authz/pkg/iam/session"
 )
 
-// Client OIDC 客户端视图。
+// Client is an OIDC client view.
 type Client struct {
 	ClientID            string
-	ClientSecretHash    string // sha256 hex，public 客户端为空
+	ClientSecretHash    string // sha256 hex; empty for public clients
 	ClientType          string
 	RedirectURIs        []string
 	PostLogoutRedirects []string
@@ -31,7 +31,7 @@ type Client struct {
 	ProjectID           string
 }
 
-// AuthCode 授权码数据。
+// AuthCode holds authorization-code data.
 type AuthCode struct {
 	ClientID      string            `json:"client_id"`
 	UserID        string            `json:"user_id"`
@@ -49,7 +49,7 @@ type AuthCode struct {
 	SessionID     string            `json:"session_id"`
 }
 
-// RefreshGrant 刷新令牌数据。
+// RefreshGrant holds refresh-token data.
 type RefreshGrant struct {
 	ClientID string            `json:"client_id"`
 	UserID   string            `json:"user_id"`
@@ -63,7 +63,7 @@ type RefreshGrant struct {
 	AuthTime time.Time         `json:"auth_time"`
 }
 
-// AccessGrant 访问令牌数据（不透明令牌，存 Redis）。
+// AccessGrant holds access-token data (opaque token stored in Redis).
 type AccessGrant struct {
 	ClientID string            `json:"client_id"`
 	UserID   string            `json:"user_id"`
@@ -76,7 +76,7 @@ type AccessGrant struct {
 	Exp      int64             `json:"exp"`
 }
 
-// StoredKey 签名密钥存储视图。
+// StoredKey is the stored signing-key view.
 type StoredKey struct {
 	KID        string
 	Algorithm  string
@@ -86,27 +86,27 @@ type StoredKey struct {
 	ExpiresAt  *time.Time
 }
 
-// ClientStore 客户端存储。
+// ClientStore stores clients.
 type ClientStore interface {
 	GetClient(ctx context.Context, clientID string) (*Client, error)
 }
 
-// KeyStore 签名密钥存储。
+// KeyStore stores signing keys.
 type KeyStore interface {
 	ListVerifiableKeys(ctx context.Context) ([]StoredKey, error)
 	ActiveKey(ctx context.Context) (*StoredKey, error)
 	RotateKey(ctx context.Context, algorithm string) (*StoredKey, error)
 }
 
-// GrantStore 授权码/令牌临时存储（Redis，一次性消费）。
+// GrantStore is temporary storage for auth codes/tokens (Redis, one-time consume).
 type GrantStore interface {
 	Put(ctx context.Context, kind, key string, value []byte, ttl time.Duration) error
-	Take(ctx context.Context, kind, key string) ([]byte, error) // 取出并删除；不存在返回 nil, nil
+	Take(ctx context.Context, kind, key string) ([]byte, error) // take and delete; missing returns nil, nil
 	Get(ctx context.Context, kind, key string) ([]byte, error)
 	Delete(ctx context.Context, kind, key string) error
 }
 
-// UserLookup 用于 userinfo 与刷新时检查用户状态。
+// UserLookup checks user status for userinfo and refresh.
 type UserLookup interface {
 	UserActive(ctx context.Context, userID string) (bool, error)
 }
@@ -147,7 +147,7 @@ func NewProvider(cfg Config, clients ClientStore, keys KeyStore, grants GrantSto
 
 func (p *Provider) Issuer() string { return p.cfg.Issuer }
 
-// Error OAuth 错误。
+// Error is an OAuth error.
 type Error struct {
 	Code        string `json:"error"`
 	Description string `json:"error_description,omitempty"`
@@ -160,7 +160,7 @@ func oerr(code, desc string, status int) *Error {
 	return &Error{Code: code, Description: desc, Status: status}
 }
 
-// Discovery 文档。
+// Discovery document.
 func (p *Provider) Discovery() map[string]any {
 	i := p.cfg.Issuer
 	return map[string]any{
@@ -184,7 +184,7 @@ func (p *Provider) Discovery() map[string]any {
 	}
 }
 
-// JWKS 返回 active + verify_only 公钥。
+// JWKS returns active + verify_only public keys.
 func (p *Provider) JWKS(ctx context.Context) (map[string]any, error) {
 	keys, err := p.keys.ListVerifiableKeys(ctx)
 	if err != nil {
@@ -204,7 +204,7 @@ func (p *Provider) JWKS(ctx context.Context) (map[string]any, error) {
 	return map[string]any{"keys": out}, nil
 }
 
-// AuthorizeRequest 授权请求参数。
+// AuthorizeRequest holds authorize request parameters.
 type AuthorizeRequest struct {
 	ResponseType        string
 	ClientID            string
@@ -227,11 +227,11 @@ const (
 	OutcomeConsentRequired
 )
 
-// AuthorizeResult 授权结果。
+// AuthorizeResult is the authorize result.
 type AuthorizeResult struct {
 	Outcome  AuthorizeOutcome
 	Client   *Client
-	Redirect string // 成功或错误重定向
+	Redirect string // success or error redirect
 	ACR      string
 }
 
@@ -259,7 +259,7 @@ func appendQuery(base string, kv map[string]string) string {
 	return u.String()
 }
 
-// RequiredACR 计算要求的认证等级。
+// RequiredACR computes the required authentication level.
 func RequiredACR(c *Client, acrValues string) string {
 	for _, v := range strings.Fields(acrValues) {
 		if v == "two_factor" || v == "2" {
@@ -272,7 +272,7 @@ func RequiredACR(c *Client, acrValues string) string {
 	return "one_factor"
 }
 
-// Authorize 校验授权请求并决定下一步。consented 表示用户已确认授权。
+// Authorize validates the authorize request and decides the next step. consented means the user already approved.
 func (p *Provider) Authorize(ctx context.Context, req AuthorizeRequest, s *session.SessionState, sessionID string, consented bool) (*AuthorizeResult, *Error) {
 	client, err := p.clients.GetClient(ctx, req.ClientID)
 	if err != nil || client == nil || !client.Enabled {
@@ -339,7 +339,7 @@ func hashKey(s string) string {
 	return base64.RawURLEncoding.EncodeToString(sum[:])
 }
 
-// TokenRequest 令牌请求。
+// TokenRequest is a token request.
 type TokenRequest struct {
 	GrantType    string
 	Code         string
@@ -351,7 +351,7 @@ type TokenRequest struct {
 	Scope        string
 }
 
-// TokenResponse 令牌响应。
+// TokenResponse is a token response.
 type TokenResponse struct {
 	AccessToken  string `json:"access_token"`
 	TokenType    string `json:"token_type"`
@@ -366,7 +366,7 @@ func sha256hex(s string) string {
 	return base64.RawStdEncoding.EncodeToString(sum[:])
 }
 
-// AuthenticateClient 校验客户端身份。
+// AuthenticateClient verifies the client identity.
 func (p *Provider) AuthenticateClient(ctx context.Context, clientID, secret string) (*Client, *Error) {
 	c, err := p.clients.GetClient(ctx, clientID)
 	if err != nil || c == nil || !c.Enabled {
@@ -380,7 +380,7 @@ func (p *Provider) AuthenticateClient(ctx context.Context, clientID, secret stri
 	return c, nil
 }
 
-// HashClientSecret 计算客户端密钥存储哈希。
+// HashClientSecret computes the stored hash for a client secret.
 func HashClientSecret(secret string) string { return sha256hex(secret) }
 
 func acrString(l session.AuthLevel) string {
@@ -452,7 +452,7 @@ func (p *Provider) issue(ctx context.Context, c *Client, g RefreshGrant, nonce s
 	return resp, nil
 }
 
-// Token 处理 token 端点。客户端已通过 AuthenticateClient 认证。
+// Token handles the token endpoint. The client has already passed AuthenticateClient.
 func (p *Provider) Token(ctx context.Context, c *Client, req TokenRequest) (*TokenResponse, *Error) {
 	switch req.GrantType {
 	case "authorization_code":
@@ -487,7 +487,7 @@ func (p *Provider) Token(ctx context.Context, c *Client, req TokenRequest) (*Tok
 		g := RefreshGrant{ClientID: c.ClientID, UserID: ac.UserID, Username: ac.Username, Email: ac.Email, Name: ac.Name, Groups: ac.Groups, Scope: ac.Scope, Level: ac.Level, AMR: ac.AMR, AuthTime: ac.AuthTime}
 		return p.issue(ctx, c, g, ac.Nonce, true)
 	case "refresh_token":
-		raw, err := p.grants.Take(ctx, "refresh", hashKey(req.RefreshToken)) // 旋转：旧 refresh token 立即失效
+		raw, err := p.grants.Take(ctx, "refresh", hashKey(req.RefreshToken)) // rotate: old refresh token is invalidated immediately
 		if err != nil {
 			return nil, oerr("server_error", err.Error(), 500)
 		}
@@ -516,7 +516,7 @@ func (p *Provider) Token(ctx context.Context, c *Client, req TokenRequest) (*Tok
 	return nil, oerr("unsupported_grant_type", "不支持的 grant_type", 400)
 }
 
-// UserInfo 返回用户信息。
+// UserInfo returns user info.
 func (p *Provider) UserInfo(ctx context.Context, accessToken string) (map[string]any, *Error) {
 	ag, err := p.accessGrant(ctx, accessToken)
 	if err != nil || ag == nil {
@@ -548,7 +548,7 @@ func (p *Provider) accessGrant(ctx context.Context, token string) (*AccessGrant,
 	return &ag, nil
 }
 
-// Introspect 令牌 introspection。
+// Introspect performs token introspection.
 func (p *Provider) Introspect(ctx context.Context, token string) map[string]any {
 	if ag, err := p.accessGrant(ctx, token); err == nil && ag != nil {
 		return map[string]any{"active": true, "client_id": ag.ClientID, "sub": ag.UserID, "username": ag.Username, "scope": ag.Scope, "exp": ag.Exp, "token_type": "Bearer", "acr": acrString(ag.Level)}
@@ -562,14 +562,14 @@ func (p *Provider) Introspect(ctx context.Context, token string) map[string]any 
 	return map[string]any{"active": false}
 }
 
-// Revoke 吊销访问令牌或刷新令牌。
+// Revoke revokes an access token or refresh token.
 func (p *Provider) Revoke(ctx context.Context, token string) error {
 	_ = p.grants.Delete(ctx, "access", hashKey(token))
 	_ = p.grants.Delete(ctx, "refresh", hashKey(token))
 	return nil
 }
 
-// ValidatePostLogoutRedirect 校验登出后跳转地址。
+// ValidatePostLogoutRedirect validates the post-logout redirect URL.
 func (p *Provider) ValidatePostLogoutRedirect(ctx context.Context, clientID, uri string) bool {
 	if uri == "" {
 		return false

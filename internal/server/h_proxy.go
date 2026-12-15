@@ -24,7 +24,7 @@ type Proxy struct{ App *App }
 
 func NewProxy(a *App) *Proxy { return &Proxy{App: a} }
 
-// BuildTarget 组装连接的上游目标信息（解密静态凭证）。
+// BuildTarget assembles upstream target info for a connection (decrypts static credentials).
 func (h *Proxy) BuildTarget(ctx context.Context, row *ent.Connection) (*httpx.Target, error) {
 	a := h.App
 	prov, err := a.Store.Ent.Provider.Get(ctx, row.ProviderID)
@@ -95,7 +95,7 @@ func (h *Proxy) resolve(ctx context.Context, kind, slug string) (*resolved, erro
 	return nil, errors.New("unknown target type")
 }
 
-// Execute 执行一次代理调用（供 HTTP 代理与 Playground 复用）。
+// Execute runs one proxy call (shared by HTTP proxy and Playground).
 func (h *Proxy) Execute(ctx context.Context, projectID, kind, slug string, req *httpx.Request) (*httpx.Response, string, error) {
 	a := h.App
 	r, err := h.resolve(ctx, kind, slug)
@@ -199,7 +199,7 @@ func (h *Proxy) Handle(c fiber.Ctx) error {
 		}
 		return nil
 	}
-	// Fiber v3 SendStream 流式回传；响应体在发送完成后由 fasthttp 关闭。
+	// Fiber v3 SendStream streams the response back; fasthttp closes the body after send completes.
 	return c.SendStream(resp.Body)
 }
 

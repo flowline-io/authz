@@ -1,5 +1,5 @@
-// Package config 使用 viper + pflag 加载强类型非密配置（叶子基础包）。
-// KEK 主密钥只允许来自环境变量 AUTHZ_KEK 或 kek_file 指向的只读文件。
+// Package config loads strongly typed non-secret config with viper + pflag (leaf foundation package).
+// The KEK master key may only come from env AUTHZ_KEK or the read-only file pointed to by kek_file.
 package config
 
 import (
@@ -96,7 +96,7 @@ type NotifyConfig struct {
 	WebhookURL string `mapstructure:"webhook_url"`
 }
 
-// Default 返回默认配置。
+// Default returns the default config.
 func Default() *Config {
 	return &Config{
 		Server:   ServerConfig{Addr: ":8080", ExternalURL: "http://localhost:8080", ShutdownTimeout: 15 * time.Second, BodyLimitMB: 64},
@@ -113,13 +113,13 @@ func Default() *Config {
 	}
 }
 
-// Flags 注册命令行参数。
+// Flags registers command-line flags.
 func Flags(fs *pflag.FlagSet) {
 	fs.StringP("config", "c", "authz.yaml", "配置文件路径")
 	fs.String("server.addr", "", "监听地址")
 }
 
-// Load 读取配置：默认值 < 文件 < 环境变量(AUTHZ_*) < 命令行。
+// Load reads config: defaults < file < env (AUTHZ_*) < flags.
 func Load(fs *pflag.FlagSet) (*Config, error) {
 	v := viper.New()
 	d := Default()
@@ -170,7 +170,7 @@ func Load(fs *pflag.FlagSet) (*Config, error) {
 	v.SetEnvPrefix("AUTHZ")
 	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
 	v.AutomaticEnv()
-	// 显式绑定，保证 Unmarshal 能读到仅由环境变量提供的值。
+	// Bind explicitly so Unmarshal can read values provided only via environment variables.
 	for _, k := range []string{"database.dsn", "redis.addr", "redis.password", "server.addr", "server.external_url", "security.kek_file", "oidc.issuer"} {
 		_ = v.BindEnv(k)
 	}
@@ -184,7 +184,7 @@ func Load(fs *pflag.FlagSet) (*Config, error) {
 	if err := v.Unmarshal(cfg); err != nil {
 		return nil, fmt.Errorf("unmarshal config: %w", err)
 	}
-	// 仅检查配置文件本身，环境变量 AUTHZ_KEK 是合法的 KEK 来源。
+	// Only inspect the config file itself; env AUTHZ_KEK is a valid KEK source.
 	if f, err := os.ReadFile(path); err == nil {
 		for _, line := range strings.Split(string(f), "\n") {
 			l := strings.ToLower(strings.TrimSpace(line))
@@ -196,7 +196,7 @@ func Load(fs *pflag.FlagSet) (*Config, error) {
 	return cfg, cfg.Validate()
 }
 
-// Validate 校验配置。
+// Validate validates configuration.
 func (c *Config) Validate() error {
 	if c.Database.DSN == "" {
 		return errors.New("config: database.dsn 不能为空")

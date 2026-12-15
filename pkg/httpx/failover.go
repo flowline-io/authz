@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// IsIdempotentMethod 判断是否幂等方法。
+// IsIdempotentMethod reports whether the method is idempotent.
 func IsIdempotentMethod(m string) bool {
 	switch strings.ToUpper(m) {
 	case http.MethodGet, http.MethodHead, http.MethodPut, http.MethodDelete, http.MethodOptions, http.MethodTrace:
@@ -15,10 +15,10 @@ func IsIdempotentMethod(m string) bool {
 	return false
 }
 
-// CanFailover 实现 Pool Failover 幂等红线：
-//   - 401 / 429 明确拒绝：允许切换；
-//   - 超时 / 5xx / 网络错误：仅幂等方法或携带 Idempotency-Key 时允许切换；
-//   - 无幂等键的 POST/PATCH 超时或 5xx 严禁跨账号重试。
+// CanFailover implements the pool failover idempotency hard rules:
+//   - 401 / 429 explicit rejection: failover allowed;
+//   - timeout / 5xx / network errors: failover only for idempotent methods or when Idempotency-Key is present;
+//   - POST/PATCH without an idempotency key must never retry across accounts on timeout or 5xx.
 func CanFailover(method string, status int, err error, hasIdempotencyKey bool) bool {
 	safe := IsIdempotentMethod(method) || hasIdempotencyKey
 	if err != nil {
@@ -34,5 +34,5 @@ func CanFailover(method string, status int, err error, hasIdempotencyKey bool) b
 	return false
 }
 
-// ErrNoCandidate 池中没有可用成员。
+// ErrNoCandidate means the pool has no available member.
 var ErrNoCandidate = errors.New("httpx: 账号池中没有可用的连接")

@@ -6,7 +6,7 @@ import (
 	"entgo.io/ent/schema/index"
 )
 
-// App 2. 第三方开发者应用实例（client_secret/webhook_secret 信封加密）。
+// App 2. Third-party developer application instance (client_secret/webhook_secret envelope-encrypted).
 type App struct{ ent.Schema }
 
 func (App) Mixin() []ent.Mixin { return []ent.Mixin{TimeMixin{}} }

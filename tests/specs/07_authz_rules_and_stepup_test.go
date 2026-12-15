@@ -41,22 +41,22 @@ var _ = Describe("07 ForwardAuth 策略引擎与 Step-up 升阶", func() {
 			return resp
 		}
 
-		// 匿名
+		// anonymous
 		Expect(az("/public-bypass").StatusCode).To(Equal(200))
 		r := az("/one/x")
 		Expect(r.StatusCode).To(Equal(401))
 		Expect(r.Header.Get("Location")).To(ContainSubstring("/portal/login"))
 		Expect(az("/deny/x").StatusCode).To(Equal(403))
-		Expect(az("/nomatch").StatusCode).To(Equal(403)) // 无命中默认 deny
+		Expect(az("/nomatch").StatusCode).To(Equal(403)) // no match defaults to deny
 
-		// 1FA 登录
+		// 1FA login
 		resp := b.login(u.Username, u.Password)
 		Expect(resp.StatusCode).To(BeElementOf(302, 303))
 		r = az("/one/x")
 		Expect(r.StatusCode).To(Equal(200))
 		Expect(r.Header.Get("Remote-User")).To(Equal("alice"))
 
-		// two_factor 资源：1FA 会话需要升阶
+		// two_factor resource: 1FA session needs step-up
 		r = az("/two/x")
 		Expect(r.StatusCode).To(Equal(401))
 		Expect(r.Header.Get("Location")).To(ContainSubstring("/portal/2fa"))

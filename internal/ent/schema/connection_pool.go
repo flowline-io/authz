@@ -5,7 +5,7 @@ import (
 	"entgo.io/ent/schema/field"
 )
 
-// ConnectionPool 4. 等价资源池。
+// ConnectionPool 4. Equivalent resource pool.
 type ConnectionPool struct{ ent.Schema }
 
 func (ConnectionPool) Mixin() []ent.Mixin { return []ent.Mixin{TimeMixin{}} }

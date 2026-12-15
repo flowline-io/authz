@@ -36,7 +36,7 @@ type Provider struct {
 	AllowedHosts []string `json:"allowed_hosts,omitempty"`
 	// StreamRequest holds the value of the "stream_request" field.
 	StreamRequest bool `json:"stream_request,omitempty"`
-	// 第三方账号级总 QPS，0 表示不限制
+	// provider-account total QPS; 0 means unlimited
 	RateLimitQPS int `json:"rate_limit_qps,omitempty"`
 	selectValues sql.SelectValues
 }

@@ -6,7 +6,7 @@ import (
 	"entgo.io/ent/schema/index"
 )
 
-// AccessRule 14. Authelia 风格策略规则表（priority First-Match-Wins）。
+// AccessRule 14. Authelia-style policy rules table (priority First-Match-Wins).
 type AccessRule struct{ ent.Schema }
 
 func (AccessRule) Mixin() []ent.Mixin { return []ent.Mixin{TimeMixin{}} }

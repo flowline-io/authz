@@ -138,7 +138,7 @@ func flash(f *viewmodel.Flash) templ.Component {
 	})
 }
 
-// Auth 门户页面布局。
+// Auth is the portal page layout.
 func Auth(p viewmodel.Page) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -263,7 +263,7 @@ func navLink(active, key, href, label string) templ.Component {
 	})
 }
 
-// Nav 管理台侧边栏。
+// Nav is the admin sidebar.
 func Nav(active string) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -353,7 +353,7 @@ func Nav(active string) templ.Component {
 	})
 }
 
-// Admin 管理台布局。
+// Admin is the admin console layout.
 func Admin(p viewmodel.Page) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -460,7 +460,7 @@ func Admin(p viewmodel.Page) templ.Component {
 	})
 }
 
-// Portal 个人安全中心布局。
+// Portal is the personal security-center layout.
 func Portal(p viewmodel.Page) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context

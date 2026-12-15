@@ -1,4 +1,4 @@
-// Package session 实现 Redis 多级状态机 Session（1FA/2FA）、双 TTL 与全端踢人。
+// Package session implements a Redis multi-level state-machine session (1FA/2FA), dual TTL, and global sign-out.
 package session
 
 import (
@@ -29,7 +29,7 @@ func (l AuthLevel) String() string {
 	return "none"
 }
 
-// SessionState 多级状态机会话。
+// SessionState is a multi-level state-machine session.
 type SessionState struct {
 	UserID              string     `json:"user_id"`
 	Username            string     `json:"username"`
@@ -60,7 +60,7 @@ func (s *SessionState) InGroup(g string) bool {
 
 var ErrNotFound = errors.New("session: 会话不存在或已过期")
 
-// Store 由 internal/store 的 Redis 实现。键：session:{sha256(token)} 与 user_sessions:{user_id}。
+// Store is implemented by internal/store Redis. Keys: session:{sha256(token)} and user_sessions:{user_id}.
 type Store interface {
 	Save(ctx context.Context, id string, s *SessionState, ttl time.Duration) error
 	Load(ctx context.Context, id string) (*SessionState, error)
@@ -69,14 +69,14 @@ type Store interface {
 	DeleteAllByUser(ctx context.Context, userID string) (int, error)
 }
 
-// Options 双 TTL 配置。
+// Options holds dual-TTL settings.
 type Options struct {
 	Inactivity         time.Duration
 	Expiration         time.Duration
 	RememberMeDuration time.Duration
 }
 
-// Manager 会话管理器。
+// Manager is the session manager.
 type Manager struct {
 	store Store
 	opts  Options
@@ -96,7 +96,7 @@ func NewManager(store Store, opts Options) *Manager {
 	return &Manager{store: store, opts: opts, now: time.Now}
 }
 
-// HashToken 计算 Cookie Opaque Token 的存储键。
+// HashToken computes the storage key for a cookie opaque token.
 func HashToken(token string) string {
 	sum := sha256.Sum256([]byte(token))
 	return hex.EncodeToString(sum[:])
@@ -141,7 +141,7 @@ func (m *Manager) expired(s *SessionState) bool {
 	return now.After(s.CreatedAt.Add(abs))
 }
 
-// Create 创建新会话，返回明文 Cookie Token。
+// Create creates a new session and returns the plaintext cookie token.
 func (m *Manager) Create(ctx context.Context, s *SessionState) (string, error) {
 	tok, err := newToken()
 	if err != nil {
@@ -159,7 +159,7 @@ func (m *Manager) Create(ctx context.Context, s *SessionState) (string, error) {
 	return tok, nil
 }
 
-// Get 读取并校验会话，同时刷新空闲时间。
+// Get reads and validates the session while refreshing idle time.
 func (m *Manager) Get(ctx context.Context, token string) (*SessionState, string, error) {
 	if token == "" {
 		return nil, "", ErrNotFound
@@ -182,13 +182,13 @@ func (m *Manager) Get(ctx context.Context, token string) (*SessionState, string,
 	return s, id, nil
 }
 
-// Save 保存已有会话。
+// Save persists an existing session.
 func (m *Manager) Save(ctx context.Context, id string, s *SessionState) error {
 	s.LastActivityAt = m.now()
 	return m.store.Save(ctx, id, s, m.ttlFor(s))
 }
 
-// Elevate 完成 2FA 升阶并轮换会话 Token（防会话固定），返回新 Token。
+// Elevate completes 2FA step-up and rotates the session token (anti session fixation), returning the new token.
 func (m *Manager) Elevate(ctx context.Context, oldToken, id string, s *SessionState, method string) (string, error) {
 	now := m.now()
 	s.AuthenticationLevel = LevelTwoFactor
@@ -198,7 +198,7 @@ func (m *Manager) Elevate(ctx context.Context, oldToken, id string, s *SessionSt
 	return m.Create(ctx, s)
 }
 
-// Destroy 注销单个会话。
+// Destroy destroys a single session.
 func (m *Manager) Destroy(ctx context.Context, token string) error {
 	if token == "" {
 		return nil
@@ -206,7 +206,7 @@ func (m *Manager) Destroy(ctx context.Context, token string) error {
 	return m.store.Delete(ctx, HashToken(token))
 }
 
-// DestroyByID 按会话 ID 注销（个人安全中心单设备下线，仅限本人）。
+// DestroyByID destroys a session by ID (single-device sign-out in the security center; self only).
 func (m *Manager) DestroyByID(ctx context.Context, userID, id string) error {
 	s, err := m.store.Load(ctx, id)
 	if err != nil {
@@ -218,12 +218,12 @@ func (m *Manager) DestroyByID(ctx context.Context, userID, id string) error {
 	return m.store.Delete(ctx, id)
 }
 
-// RevokeAll 全端踢人（SLO）。
+// RevokeAll signs the user out everywhere (SLO).
 func (m *Manager) RevokeAll(ctx context.Context, userID string) (int, error) {
 	return m.store.DeleteAllByUser(ctx, userID)
 }
 
-// ListByUser 列出用户活跃会话。
+// ListByUser lists active sessions for a user.
 func (m *Manager) ListByUser(ctx context.Context, userID string) (map[string]*SessionState, error) {
 	all, err := m.store.ListByUser(ctx, userID)
 	if err != nil {

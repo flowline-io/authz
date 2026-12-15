@@ -7,7 +7,7 @@ import (
 	"io"
 )
 
-// RandomToken 生成 n 字节熵的 Base64URL 随机串。
+// RandomToken generates a Base64URL random string with n bytes of entropy.
 func RandomToken(n int) (string, error) {
 	b := make([]byte, n)
 	if _, err := io.ReadFull(rand.Reader, b); err != nil {
@@ -16,10 +16,10 @@ func RandomToken(n int) (string, error) {
 	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
-// GenerateCodeVerifier 生成 RFC 7636 code_verifier。
+// GenerateCodeVerifier generates an RFC 7636 code_verifier.
 func GenerateCodeVerifier() (string, error) { return RandomToken(32) }
 
-// CodeChallengeS256 计算 S256 code_challenge。
+// CodeChallengeS256 computes the S256 code_challenge.
 func CodeChallengeS256(verifier string) string {
 	sum := sha256.Sum256([]byte(verifier))
 	return base64.RawURLEncoding.EncodeToString(sum[:])

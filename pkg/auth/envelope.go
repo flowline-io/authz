@@ -1,4 +1,4 @@
-// Package auth 提供 AES-256-GCM 信封加密（绑定 AAD）、PKCE 与并发安全的 OAuth2 TokenManager。
+// Package auth provides AES-256-GCM envelope encryption (AAD-bound), PKCE, and a concurrency-safe OAuth2 TokenManager.
 package auth
 
 import (
@@ -22,26 +22,26 @@ var (
 	ErrNoKEK          = errors.New("auth: 未配置 KEK（AUTHZ_KEK 或 security.kek_file）")
 )
 
-// AAD 生成绑定行与密钥版本的附加认证数据：id + ":" + key_version。
+// AAD builds additional authenticated data bound to the row and key version: id + ":" + key_version.
 func AAD(id string, keyVersion int) []byte {
 	return []byte(id + ":" + strconv.Itoa(keyVersion))
 }
 
-// Envelope 为一条信封加密记录。
+// Envelope is one envelope-encryption record.
 type Envelope struct {
 	Ciphertext   []byte // nonce || AES-GCM(DEK, plaintext, AAD)
 	EncryptedDEK []byte // nonce || AES-GCM(KEK, DEK, AAD)
 	KeyVersion   int
 }
 
-// Keyring 管理一个或多个版本的 KEK，支持轮换。
+// Keyring manages one or more KEK versions and supports rotation.
 type Keyring struct {
 	mu      sync.RWMutex
 	current int
 	keys    map[int][]byte
 }
 
-// NewKeyring 用当前版本 KEK 创建 Keyring。
+// NewKeyring creates a Keyring with the current KEK version.
 func NewKeyring(version int, kek []byte) (*Keyring, error) {
 	if len(kek) != 32 {
 		return nil, ErrInvalidKey
@@ -54,7 +54,7 @@ func NewKeyring(version int, kek []byte) (*Keyring, error) {
 	return &Keyring{current: version, keys: map[int][]byte{version: k}}, nil
 }
 
-// AddKey 注册历史版本 KEK（轮换过渡期解密用）。
+// AddKey registers a historical KEK version (for decrypt during rotation).
 func (k *Keyring) AddKey(version int, kek []byte) error {
 	if len(kek) != 32 {
 		return ErrInvalidKey
@@ -67,14 +67,14 @@ func (k *Keyring) AddKey(version int, kek []byte) error {
 	return nil
 }
 
-// CurrentVersion 返回当前 KEK 版本。
+// CurrentVersion returns the current KEK version.
 func (k *Keyring) CurrentVersion() int {
 	k.mu.RLock()
 	defer k.mu.RUnlock()
 	return k.current
 }
 
-// ParseKEK 解析 base64 / hex / 原始 32 字节密钥。
+// ParseKEK parses a base64 / hex / raw 32-byte key.
 func ParseKEK(s string) ([]byte, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
@@ -92,7 +92,7 @@ func ParseKEK(s string) ([]byte, error) {
 	return nil, ErrInvalidKey
 }
 
-// LoadKEK 从环境变量 AUTHZ_KEK 或只读文件加载 KEK。
+// LoadKEK loads the KEK from env AUTHZ_KEK or a read-only file.
 func LoadKEK(file string) ([]byte, error) {
 	if v := os.Getenv("AUTHZ_KEK"); v != "" {
 		return ParseKEK(v)
@@ -107,7 +107,7 @@ func LoadKEK(file string) ([]byte, error) {
 	return nil, ErrNoKEK
 }
 
-// GenerateKEK 生成新的随机 KEK（base64）。
+// GenerateKEK generates a new random KEK (base64).
 func GenerateKEK() (string, error) {
 	b := make([]byte, 32)
 	if _, err := io.ReadFull(rand.Reader, b); err != nil {
@@ -151,7 +151,7 @@ func open(key, data, aad []byte) ([]byte, error) {
 	return pt, nil
 }
 
-// Encrypt 使用随机 DEK 加密明文，再用当前 KEK 加密 DEK，AAD 绑定 id 与 key_version。
+// Encrypt encrypts plaintext with a random DEK, then wraps the DEK with the current KEK; AAD binds id and key_version.
 func (k *Keyring) Encrypt(plaintext []byte, id string) (*Envelope, error) {
 	k.mu.RLock()
 	ver := k.current
@@ -176,7 +176,7 @@ func (k *Keyring) Encrypt(plaintext []byte, id string) (*Envelope, error) {
 	return &Envelope{Ciphertext: ct, EncryptedDEK: edek, KeyVersion: ver}, nil
 }
 
-// Decrypt 解密信封；AAD 必须与加密时的 id + key_version 完全一致。
+// Decrypt opens an envelope; AAD must exactly match the id + key_version used at encrypt time.
 func (k *Keyring) Decrypt(env *Envelope, id string) ([]byte, error) {
 	if env == nil {
 		return nil, ErrDecrypt
@@ -195,7 +195,7 @@ func (k *Keyring) Decrypt(env *Envelope, id string) ([]byte, error) {
 	return open(dek, env.Ciphertext, aad)
 }
 
-// Rewrap 将旧版本信封解密后用当前 KEK 重新加密（keyrotate 使用）。
+// Rewrap decrypts an old-version envelope and re-encrypts with the current KEK (used by keyrotate).
 func (k *Keyring) Rewrap(env *Envelope, id string) (*Envelope, error) {
 	pt, err := k.Decrypt(env, id)
 	if err != nil {

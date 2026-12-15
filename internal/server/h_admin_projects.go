@@ -277,7 +277,7 @@ func (h *Admin) UserDisable(c fiber.Ctx) error {
 	id, err := uuid.Parse(c.Params("id"))
 	if err == nil {
 		_ = h.App.Store.Ent.User.UpdateOneID(id).SetStatus(entuser.StatusDisabled).Exec(c.Context())
-		_, _ = h.App.Sessions.RevokeAll(c.Context(), id.String()) // 禁用后所有会话瞬时失效
+		_, _ = h.App.Sessions.RevokeAll(c.Context(), id.String()) // all sessions become invalid immediately after disable
 	}
 	h.auditOp(c, "user_disable")
 	return back(c, "/admin/users", "ok", "已禁用")

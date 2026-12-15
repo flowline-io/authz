@@ -1,4 +1,4 @@
-// Package httpx 为基于 resty.dev/v3 的出向代理引擎：Hop-by-Hop 过滤、SSRF 拦截、双层限流、受控 Pool Failover 与流式回传。
+// Package httpx is the outbound proxy engine based on resty.dev/v3: hop-by-hop filtering, SSRF blocking, dual rate limits, controlled pool failover, and streaming responses.
 package httpx
 
 import (
@@ -21,19 +21,19 @@ import (
 	"authz/pkg/connector"
 )
 
-// RateLimiter 双层令牌桶（由 internal/store 基于 Redis Lua 实现）。
+// RateLimiter is a dual token bucket (implemented by internal/store via Redis Lua).
 type RateLimiter interface {
-	// Allow 返回是否放行；key 例如 conn:{id} 或 proj:{pid}:{target}。
+	// Allow returns whether the request may proceed; key examples: conn:{id} or proj:{pid}:{target}.
 	Allow(ctx context.Context, key string, qps int) (bool, error)
 }
 
-// Cooldown 记录池成员冷却（429/401 后短期跳过）。
+// Cooldown records pool-member cooldown (briefly skip after 429/401).
 type Cooldown interface {
 	Cool(ctx context.Context, connID string, d time.Duration)
 	IsCooling(ctx context.Context, connID string) bool
 }
 
-// Target 描述一个上游连接。
+// Target describes an upstream connection.
 type Target struct {
 	ConnectionID string
 	Slug         string
@@ -49,7 +49,7 @@ type Target struct {
 	Refreshable  bool
 }
 
-// Request 为代理请求。
+// Request is a proxy request.
 type Request struct {
 	Method    string
 	Path      string
@@ -61,7 +61,7 @@ type Request struct {
 	ProjQPS   int
 }
 
-// Response 为流式代理响应；调用方必须 Close。
+// Response is a streaming proxy response; callers must Close.
 type Response struct {
 	StatusCode   int
 	Header       http.Header
@@ -82,7 +82,7 @@ var (
 	ErrUpstream    = errors.New("httpx: 上游请求失败")
 )
 
-// Engine 代理引擎。
+// Engine is the proxy engine.
 type Engine struct {
 	client   *resty.Client
 	guard    *SSRFGuard
@@ -102,7 +102,7 @@ type Options struct {
 	Cooldown       Cooldown
 }
 
-// NewEngine 创建引擎并按方案配置 resty v3 + sonic 编解码。
+// NewEngine creates the engine and configures resty v3 + sonic codecs per the design.
 func NewEngine(o Options) *Engine {
 	timeout := o.Timeout
 	if timeout <= 0 {
@@ -126,10 +126,10 @@ func NewEngine(o Options) *Engine {
 	return &Engine{client: client, guard: guard, tokens: o.Tokens, limiter: o.Limiter, cooldown: o.Cooldown, CoolFor: 30 * time.Second}
 }
 
-// Close 释放连接。
+// Close releases connections.
 func (e *Engine) Close() error { return e.client.Close() }
 
-// Guard 返回 SSRF 校验器。
+// Guard returns the SSRF checker.
 func (e *Engine) Guard() *SSRFGuard { return e.guard }
 
 func hasIdempotencyKey(h http.Header) bool {
@@ -161,7 +161,7 @@ func (e *Engine) checkLimits(ctx context.Context, req *Request, t *Target) error
 	return nil
 }
 
-// doOnce 向上游发送一次请求（流式响应）。
+// doOnce sends one upstream request (streaming response).
 func (e *Engine) doOnce(ctx context.Context, req *Request, t *Target, cred auth.Credentials) (*Response, error) {
 	u, err := BuildUpstreamURL(t.BaseURL, t.StripPrefix, req.Path, req.RawQuery)
 	if err != nil {
@@ -177,7 +177,7 @@ func (e *Engine) doOnce(ctx context.Context, req *Request, t *Target, cred auth.
 			r.Header.Add(k, v)
 		}
 	}
-	// 由 authz 注入凭证，覆盖客户端自带的认证头。
+	// Credentials are injected by authz and override client-supplied auth headers.
 	if t.AuthType != "" {
 		r.Header.Del("Authorization")
 		if t.AuthConfig.InjectHeader != "" {
@@ -195,7 +195,7 @@ func (e *Engine) doOnce(ctx context.Context, req *Request, t *Target, cred auth.
 		return nil, fmt.Errorf("%w: %v", ErrUpstream, err)
 	}
 	raw := resp.RawResponse
-	// 重定向到内网地址的防护：不跟随重定向，且校验 Location。
+	// Protection against redirects to private addresses: do not follow redirects, and validate Location.
 	if raw.StatusCode >= 300 && raw.StatusCode < 400 {
 		if loc := raw.Header.Get("Location"); loc != "" {
 			if lu, perr := url.Parse(loc); perr == nil {
@@ -221,7 +221,7 @@ func (e *Engine) credentialFor(ctx context.Context, t *Target) (auth.Credentials
 	return t.Credential, nil
 }
 
-// DoConnection 通过单个连接代理；oauth2 连接遇到 401 时被动强制刷新并重试 1 次。
+// DoConnection proxies via a single connection; on 401 for oauth2, force-refresh passively and retry once.
 func (e *Engine) DoConnection(ctx context.Context, req *Request, t *Target) (*Response, error) {
 	if t.Status == auth.StatusDisabled {
 		return nil, auth.ErrConnUnavailable
@@ -253,7 +253,7 @@ func (e *Engine) DoConnection(ctx context.Context, req *Request, t *Target) (*Re
 	return resp, nil
 }
 
-// Order 按策略排列池成员。
+// Order orders pool members by strategy.
 func (e *Engine) Order(pool string, strategy string, members []*Target) []*Target {
 	out := append([]*Target(nil), members...)
 	if strategy == "round_robin" && len(out) > 1 {
@@ -264,7 +264,7 @@ func (e *Engine) Order(pool string, strategy string, members []*Target) []*Targe
 	return out
 }
 
-// DoPool 通过账号池代理并执行受控 Failover。
+// DoPool proxies via an account pool and performs controlled failover.
 func (e *Engine) DoPool(ctx context.Context, req *Request, pool, strategy string, members []*Target) (*Response, error) {
 	ordered := e.Order(pool, strategy, members)
 	idem := hasIdempotencyKey(req.Header)
@@ -332,7 +332,7 @@ func (e *Engine) DoPool(ctx context.Context, req *Request, pool, strategy string
 	return nil, ErrNoCandidate
 }
 
-// NormalizeTargetType 规范化 connection/connections/pool/pools。
+// NormalizeTargetType normalizes connection/connections/pool/pools.
 func NormalizeTargetType(s string) string {
 	return strings.TrimSuffix(strings.ToLower(s), "s")
 }

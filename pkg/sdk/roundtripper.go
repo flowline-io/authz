@@ -7,13 +7,13 @@ import (
 	"strings"
 )
 
-// roundTripper 将标准 *http.Client 的请求改写为经 authz 代理。
+// roundTripper rewrites standard *http.Client requests to go through the authz proxy.
 type roundTripper struct {
 	t    *Target
 	base http.RoundTripper
 }
 
-// RoundTrip 实现 http.RoundTripper。原始 URL 的 path+query 作为相对路径转发。
+// RoundTrip implements http.RoundTripper. The original URL path+query is forwarded as a relative path.
 func (rt *roundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
 	var body []byte
 	if req.Body != nil {
@@ -48,17 +48,17 @@ func (rt *roundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
 var _ = bytes.MinRead
 var _ = strings.TrimSpace
 
-// HTTPClientForConn 返回经指定 connection 代理的 *http.Client，可直接注入 go-github / openai-go 等官方 SDK。
+// HTTPClientForConn returns an *http.Client proxied via the given connection; injectable into go-github / openai-go and similar SDKs.
 func (h *Hub) HTTPClientForConn(slug string) *http.Client {
 	return &http.Client{Transport: &roundTripper{t: h.Conn(slug)}}
 }
 
-// HTTPClientForPool 返回经指定 pool 代理的 *http.Client。
+// HTTPClientForPool returns an *http.Client proxied via the given pool.
 func (h *Hub) HTTPClientForPool(slug string) *http.Client {
 	return &http.Client{Transport: &roundTripper{t: h.Pool(slug)}}
 }
 
-// RoundTripperForConn 返回 RoundTripper。
+// RoundTripperForConn returns a RoundTripper.
 func (h *Hub) RoundTripperForConn(slug string) http.RoundTripper {
 	return &roundTripper{t: h.Conn(slug)}
 }

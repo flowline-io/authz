@@ -17,7 +17,7 @@ var internalHeaders = map[string]bool{
 	"X-Original-Url": true, "X-Original-Method": true,
 }
 
-// FilterRequestHeaders 剔除 Hop-by-Hop 头与内部认证头（Accept-Encoding 透传）。
+// FilterRequestHeaders strips hop-by-hop and internal auth headers (Accept-Encoding is passed through).
 func FilterRequestHeaders(src http.Header) http.Header {
 	dst := make(http.Header, len(src))
 	connTokens := map[string]bool{}
@@ -36,7 +36,7 @@ func FilterRequestHeaders(src http.Header) http.Header {
 	return dst
 }
 
-// FilterResponseHeaders 剔除响应中的 Hop-by-Hop 头与上游 Set-Cookie。
+// FilterResponseHeaders strips hop-by-hop response headers and upstream Set-Cookie.
 func FilterResponseHeaders(src http.Header) http.Header {
 	dst := make(http.Header, len(src))
 	for k, vs := range src {

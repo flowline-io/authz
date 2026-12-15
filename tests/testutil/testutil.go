@@ -1,5 +1,5 @@
-// Package testutil 提供 Testcontainers 引导：PostgreSQL + Redis 容器复用与数据清理。
-// 若设置了 AUTHZ_TEST_PG_DSN 与 AUTHZ_TEST_REDIS_ADDR，则直接使用外部实例（便于无 Docker 的调试）。
+// Package testutil bootstraps Testcontainers: reusable PostgreSQL + Redis containers and data cleanup.
+// If AUTHZ_TEST_PG_DSN and AUTHZ_TEST_REDIS_ADDR are set, use those external instances (handy for debugging without Docker).
 package testutil
 
 import (
@@ -23,7 +23,7 @@ import (
 	"authz/pkg/config"
 )
 
-// Env 为一次测试套件共享的环境。
+// Env is the environment shared by one test suite.
 type Env struct {
 	Store  *store.Store
 	Cipher *store.Cipher
@@ -39,7 +39,7 @@ var (
 	initErr error
 )
 
-// Shared 返回（并按需启动）共享的测试环境。
+// Shared returns (and starts if needed) the shared test environment.
 func Shared(ctx context.Context) (*Env, error) {
 	once.Do(func() { shared, initErr = start(ctx) })
 	return shared, initErr
@@ -107,7 +107,7 @@ func start(ctx context.Context) (*Env, error) {
 	return e, nil
 }
 
-// Reset 清空所有表与 Redis，保证用例隔离。
+// Reset clears all tables and Redis to isolate test cases.
 func (e *Env) Reset(ctx context.Context) error {
 	rows, err := e.Store.DB.QueryContext(ctx, "SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
 	if err != nil {
@@ -131,7 +131,7 @@ func (e *Env) Reset(ctx context.Context) error {
 	return e.Store.Redis.Client.FlushDB(ctx).Err()
 }
 
-// Terminate 释放资源。
+// Terminate releases resources.
 func (e *Env) Terminate(ctx context.Context) {
 	if e == nil {
 		return
@@ -145,10 +145,10 @@ func (e *Env) Terminate(ctx context.Context) {
 	}
 }
 
-// RedisClient 便于直接断言。
+// RedisClient helps direct assertions.
 func (e *Env) RedisClient() redis.UniversalClient { return e.Store.Redis.Client }
 
-// NewConnection 创建一个带加密凭证的连接。
+// NewConnection creates a connection with encrypted credentials.
 func (e *Env) NewConnection(ctx context.Context, slug, providerID string, appID *uuid.UUID, ext string, creds auth.Credentials) (*ent.Connection, error) {
 	id := uuid.New()
 	c := e.Store.Ent.Connection.Create().SetID(id).SetSlug(slug).SetProviderID(providerID).SetExternalAccountID(ext)
@@ -166,15 +166,15 @@ func (e *Env) NewConnection(ctx context.Context, slug, providerID string, appID 
 	return e.Store.Ent.Connection.Get(ctx, row.ID)
 }
 
-// IAM_EnsureGroup 确保用户组存在。
+// IAM_EnsureGroup ensures a user group exists.
 func (e *Env) IAM_EnsureGroup(ctx context.Context, slug string) error {
 	return store.NewIAMRepo(e.Ent(), e.Cipher).EnsureGroups(ctx, slug)
 }
 
-// Ent 返回 ent client。
+// Ent returns the ent client.
 func (e *Env) Ent() *ent.Client { return e.Store.Ent }
 
-// IAM_MarkClone 标记凭证疑似克隆。
+// IAM_MarkClone marks a credential as suspected clone.
 func (e *Env) IAM_MarkClone(ctx context.Context, credID []byte) error {
 	return store.NewIAMRepo(e.Store.Ent, e.Cipher).MarkCloneWarning(ctx, credID)
 }

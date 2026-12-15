@@ -7,7 +7,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// WebhookSubscription 8. 入向 Webhook 订阅关系（按 Connection 粒度隔离）。
+// WebhookSubscription 8. Inbound webhook subscription (isolated per Connection).
 type WebhookSubscription struct{ ent.Schema }
 
 func (WebhookSubscription) Mixin() []ent.Mixin { return []ent.Mixin{TimeMixin{}} }

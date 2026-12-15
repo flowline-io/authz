@@ -20,7 +20,7 @@ import (
 	"authz/pkg/iam/oidc"
 )
 
-// IAMRepo 用户/组/WebAuthn/规则/OIDC/密钥仓储。
+// IAMRepo stores users/groups/WebAuthn/rules/OIDC/keys.
 type IAMRepo struct {
 	c      *ent.Client
 	cipher *Cipher
@@ -30,7 +30,7 @@ func NewIAMRepo(c *ent.Client, cipher *Cipher) *IAMRepo { return &IAMRepo{c: c, 
 
 func (r *IAMRepo) Ent() *ent.Client { return r.c }
 
-// FindUser 按用户名或邮箱查找（含组）。
+// FindUser finds by username or email (including groups).
 func (r *IAMRepo) FindUser(ctx context.Context, login string) (*ent.User, error) {
 	return r.c.User.Query().Where(user.Or(user.UsernameEQ(login), user.EmailEQ(login))).WithGroups().Only(ctx)
 }
@@ -62,13 +62,13 @@ func (r *IAMRepo) UserActive(ctx context.Context, userID string) (bool, error) {
 	return u.Status == user.StatusActive, nil
 }
 
-// TOTPSecret 解密用户 TOTP 密钥。
+// TOTPSecret decrypts the user's TOTP secret.
 func (r *IAMRepo) TOTPSecret(u *ent.User) (string, error) {
 	b, err := r.cipher.Open(u.ID.String(), u.TotpSecretEncrypted, u.DekEncrypted, u.KeyVersion)
 	return string(b), err
 }
 
-// SetTOTPSecret 加密保存 TOTP 密钥。
+// SetTOTPSecret encrypts and stores the TOTP secret.
 func (r *IAMRepo) SetTOTPSecret(ctx context.Context, u *ent.User, secret string) error {
 	env, err := r.cipher.Seal(u.ID.String(), []byte(secret))
 	if err != nil {
@@ -205,7 +205,7 @@ func (r *IAMRepo) ActiveKey(ctx context.Context) (*oidc.StoredKey, error) {
 	return &k, err
 }
 
-// RotateKey 生成新密钥设为 active，旧 active 降级为 verify_only（保留至旧 Token 自然过期）。
+// RotateKey generates a new key as active and demotes the old active key to verify_only (kept until old tokens expire naturally).
 func (r *IAMRepo) RotateKey(ctx context.Context, algorithm string) (*oidc.StoredKey, error) {
 	var priv, pub string
 	var err error
@@ -253,7 +253,7 @@ func (r *IAMRepo) RotateKey(ctx context.Context, algorithm string) (*oidc.Stored
 	return &k, err
 }
 
-// EnsureGroups 创建内置用户组。
+// EnsureGroups creates built-in user groups.
 func (r *IAMRepo) EnsureGroups(ctx context.Context, slugs ...string) error {
 	for _, s := range slugs {
 		exists, err := r.c.Group.Query().Where(group.SlugEQ(s)).Exist(ctx)

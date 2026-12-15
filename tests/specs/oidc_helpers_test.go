@@ -44,7 +44,7 @@ func parseKid(tok string) string {
 	return k
 }
 
-// verifyWithJWKS 从服务端 JWKS 取公钥并验签。
+// verifyWithJWKS fetches public keys from the server JWKS and verifies the signature.
 func verifyWithJWKS(app *fiber.App, tok string) {
 	b := newBrowser(app)
 	resp, body := b.get("/.well-known/jwks.json", nil)

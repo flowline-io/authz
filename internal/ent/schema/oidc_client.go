@@ -5,7 +5,7 @@ import (
 	"entgo.io/ent/schema/field"
 )
 
-// OIDCClient 15. OIDC 1.0 客户端表。
+// OIDCClient 15. OIDC 1.0 client table.
 type OIDCClient struct{ ent.Schema }
 
 func (OIDCClient) Mixin() []ent.Mixin { return []ent.Mixin{TimeMixin{}} }

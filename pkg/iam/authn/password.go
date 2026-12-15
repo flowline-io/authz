@@ -1,4 +1,4 @@
-// Package authn 提供 Argon2id 密码校验、RFC 6238 TOTP（防重放）、WebAuthn 适配与 Regulation 风控。
+// Package authn provides Argon2id password verification, RFC 6238 TOTP (replay-safe), WebAuthn adapters, and Regulation risk controls.
 package authn
 
 import (
@@ -14,7 +14,7 @@ import (
 	"golang.org/x/crypto/argon2"
 )
 
-// Argon2id 参数。
+// Argon2id parameters.
 type Argon2Params struct {
 	Memory      uint32
 	Iterations  uint32
@@ -25,7 +25,7 @@ type Argon2Params struct {
 
 var DefaultArgon2 = Argon2Params{Memory: 64 * 1024, Iterations: 2, Parallelism: 2, SaltLength: 16, KeyLength: 32}
 
-// HashPassword 生成 PHC 格式 Argon2id 哈希。
+// HashPassword generates a PHC-format Argon2id hash.
 func HashPassword(password string) (string, error) {
 	p := DefaultArgon2
 	salt := make([]byte, p.SaltLength)
@@ -37,7 +37,7 @@ func HashPassword(password string) (string, error) {
 		base64.RawStdEncoding.EncodeToString(salt), base64.RawStdEncoding.EncodeToString(key)), nil
 }
 
-// VerifyPassword 校验密码。
+// VerifyPassword verifies a password.
 func VerifyPassword(password, encoded string) (bool, error) {
 	parts := strings.Split(encoded, "$")
 	if len(parts) != 6 || parts[1] != "argon2id" {
@@ -65,18 +65,18 @@ func VerifyPassword(password, encoded string) (bool, error) {
 
 var dummyHash, _ = HashPassword("authz-dummy-password-for-timing")
 
-// DummyVerify 用户不存在时执行等效 Argon2id 耗时，防止账号枚举。
+// DummyVerify runs equivalent Argon2id work when the user does not exist to prevent account enumeration.
 func DummyVerify(password string) {
 	_, _ = VerifyPassword(password, dummyHash)
 }
 
-// HashTokenSHA256 用于项目 API Token 存储（高熵随机令牌，使用 SHA-256 即可）。
+// HashTokenSHA256 stores project API tokens (high-entropy random tokens; SHA-256 is enough).
 func HashTokenSHA256(token string) string {
 	sum := sha256.Sum256([]byte(token))
 	return hex.EncodeToString(sum[:])
 }
 
-// RandomSecret 生成 n 字节随机串（Base64URL）。
+// RandomSecret generates an n-byte random string (Base64URL).
 func RandomSecret(n int) (string, error) {
 	b := make([]byte, n)
 	if _, err := rand.Read(b); err != nil {
@@ -85,7 +85,7 @@ func RandomSecret(n int) (string, error) {
 	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
-// GenerateRecoveryCodes 生成 n 个一次性恢复码及其哈希。
+// GenerateRecoveryCodes generates n one-time recovery codes and their hashes.
 func GenerateRecoveryCodes(n int) (plain []string, hashes []string, err error) {
 	const alphabet = "abcdefghjkmnpqrstuvwxyz23456789"
 	for i := 0; i < n; i++ {
@@ -107,13 +107,13 @@ func GenerateRecoveryCodes(n int) (plain []string, hashes []string, err error) {
 	return plain, hashes, nil
 }
 
-// HashRecoveryCode 恢复码哈希（Argon2id 成本较高，恢复码为高熵随机串，使用 SHA-256）。
+// HashRecoveryCode hashes a recovery code (Argon2id is costly; recovery codes are high-entropy, so SHA-256 is used).
 func HashRecoveryCode(code string) string {
 	sum := sha256.Sum256([]byte(strings.ToLower(strings.TrimSpace(code))))
 	return hex.EncodeToString(sum[:])
 }
 
-// ConsumeRecoveryCode 校验并消费一次性恢复码，返回剩余哈希。
+// ConsumeRecoveryCode verifies and consumes a one-time recovery code, returning remaining hashes.
 func ConsumeRecoveryCode(hashes []string, code string) ([]string, bool) {
 	h := HashRecoveryCode(code)
 	for i, x := range hashes {

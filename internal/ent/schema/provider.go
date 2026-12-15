@@ -5,7 +5,7 @@ import (
 	"entgo.io/ent/schema/field"
 )
 
-// Provider 1. 服务商协议模板（base_url 仅 Origin）。
+// Provider 1. Provider protocol template (base_url is Origin only).
 type Provider struct{ ent.Schema }
 
 func (Provider) Mixin() []ent.Mixin { return []ent.Mixin{TimeMixin{}} }
@@ -14,7 +14,7 @@ func (Provider) Fields() []ent.Field {
 	return []ent.Field{
 		field.String("id").MaxLen(64).NotEmpty().Immutable(), // github / openai
 		field.String("name").NotEmpty(),
-		// base_url 严格约定仅填 Origin（如 https://api.openai.com，不带 Path）。
+		// base_url must be Origin only (e.g. https://api.openai.com, no path).
 		field.String("base_url").NotEmpty(),
 		field.String("strip_path_prefix").Optional(),
 		field.Enum("auth_type").Values("oauth2", "bearer", "api_key_header", "basic"),

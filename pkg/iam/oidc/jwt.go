@@ -16,14 +16,14 @@ import (
 	"github.com/bytedance/sonic"
 )
 
-// Claims 为 JWT 声明。
+// Claims are JWT claims.
 type Claims map[string]any
 
 var ErrInvalidToken = errors.New("oidc: 无效的令牌")
 
 func b64(b []byte) string { return base64.RawURLEncoding.EncodeToString(b) }
 
-// SigningKey 为一把可用的签名密钥。
+// SigningKey is one usable signing key.
 type SigningKey struct {
 	KID       string
 	Algorithm string // EdDSA | RS256
@@ -32,7 +32,7 @@ type SigningKey struct {
 	Status    string
 }
 
-// GenerateEd25519 生成 Ed25519 密钥，返回 PKCS#8 PEM 私钥与 PKIX PEM 公钥。
+// GenerateEd25519 generates an Ed25519 key and returns PKCS#8 PEM private key and PKIX PEM public key.
 func GenerateEd25519() (privPEM, pubPEM string, err error) {
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -50,7 +50,7 @@ func GenerateEd25519() (privPEM, pubPEM string, err error) {
 		string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: ub})), nil
 }
 
-// GenerateRSA 生成 RS256 密钥。
+// GenerateRSA generates an RS256 key.
 func GenerateRSA() (privPEM, pubPEM string, err error) {
 	priv, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -68,7 +68,7 @@ func GenerateRSA() (privPEM, pubPEM string, err error) {
 		string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: ub})), nil
 }
 
-// ParsePrivateKey 解析 PEM 私钥。
+// ParsePrivateKey parses a PEM private key.
 func ParsePrivateKey(kid, alg, privPEM, status string) (*SigningKey, error) {
 	blk, _ := pem.Decode([]byte(privPEM))
 	if blk == nil {
@@ -90,7 +90,7 @@ func ParsePrivateKey(kid, alg, privPEM, status string) (*SigningKey, error) {
 	return sk, nil
 }
 
-// ParsePublicKeyPEM 解析 PEM 公钥。
+// ParsePublicKeyPEM parses a PEM public key.
 func ParsePublicKeyPEM(pubPEM string) (crypto.PublicKey, error) {
 	blk, _ := pem.Decode([]byte(pubPEM))
 	if blk == nil {
@@ -99,7 +99,7 @@ func ParsePublicKeyPEM(pubPEM string) (crypto.PublicKey, error) {
 	return x509.ParsePKIXPublicKey(blk.Bytes)
 }
 
-// SignJWT 签发 JWT。
+// SignJWT signs a JWT.
 func SignJWT(k *SigningKey, claims Claims) (string, error) {
 	hdr := map[string]string{"alg": k.Algorithm, "typ": "JWT", "kid": k.KID}
 	hb, err := sonic.Marshal(hdr)
@@ -127,7 +127,7 @@ func SignJWT(k *SigningKey, claims Claims) (string, error) {
 	return input + "." + b64(sig), nil
 }
 
-// JWK 公钥。
+// JWK public key.
 type JWK struct {
 	Kty string `json:"kty"`
 	Crv string `json:"crv,omitempty"`
@@ -139,7 +139,7 @@ type JWK struct {
 	Alg string `json:"alg"`
 }
 
-// PublicJWK 由 PEM 公钥生成 JWK。
+// PublicJWK builds a JWK from a PEM public key.
 func PublicJWK(kid, alg, pubPEM string) (JWK, error) {
 	pk, err := ParsePublicKeyPEM(pubPEM)
 	if err != nil {

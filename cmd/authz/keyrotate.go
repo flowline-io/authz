@@ -49,7 +49,7 @@ func keyrotateCmd() *cobra.Command {
 	return c
 }
 
-// rewrapAll 将所有密文用当前 KEK 重新封装（AAD 随 key_version 更新）。
+// rewrapAll rewraps all ciphertext with the current KEK (AAD updates with key_version).
 func rewrapAll(ctx context.Context, d *runtimeDeps, cipher *store.Cipher) (int, error) {
 	cur := d.keys.CurrentVersion()
 	n := 0

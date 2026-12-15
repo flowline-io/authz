@@ -9,7 +9,7 @@ templ Badge(text, kind string) {
 	<span class={ "badge", "badge-" + kind }>{ text }</span>
 }
 
-// StatusBadge 根据状态着色。
+// StatusBadge colors by status.
 templ StatusBadge(status string) {
 	switch status {
 		case "active", "delivered", "ok":
@@ -27,7 +27,7 @@ templ Alert(kind, msg string) {
 	<div class={ "alert", "alert-" + kind }>{ msg }</div>
 }
 
-// Table 通用表格。actions 为可选的操作列渲染。
+// Table is a generic table. actions is an optional action-column renderer.
 templ Table(cols []viewmodel.Column, rows [][]string) {
 	<table>
 		<thead>

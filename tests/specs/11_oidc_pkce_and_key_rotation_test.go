@@ -49,13 +49,13 @@ var _ = Describe("11 OIDC 1.0 PKCE + two_factor ACR + 密钥轮换", func() {
 			"code_challenge": {challenge}, "code_challenge_method": {"S256"},
 		}.Encode()
 
-		// 未登录 -> 跳登录
+		// not logged in -> redirect to login
 		resp, _ = b.get(authzURL, nil)
 		Expect(resp.StatusCode).To(BeElementOf(302, 303))
 		Expect(resp.Header.Get("Location")).To(ContainSubstring("/portal/login"))
 
 		Expect(b.login(u.Username, u.Password).StatusCode).To(BeElementOf(302, 303))
-		// 客户端要求 two_factor，1FA 会话 -> step-up
+		// Client requires two_factor; 1FA session -> step-up
 		resp, _ = b.get(authzURL, nil)
 		Expect(resp.StatusCode).To(BeElementOf(302, 303))
 		Expect(resp.Header.Get("Location")).To(ContainSubstring("/portal/2fa"))
@@ -79,11 +79,11 @@ var _ = Describe("11 OIDC 1.0 PKCE + two_factor ACR + 密钥轮换", func() {
 			_ = sonic.Unmarshal([]byte(body), &m)
 			return r.StatusCode, m
 		}
-		// 错误 verifier
+		// wrong verifier
 		st, _ := exchange("wrong-verifier")
 		Expect(st).To(Equal(400))
 
-		// 授权码已被消费（一次性），重新走一遍授权获取新 code
+		// Authorization code already consumed (one-time); re-run authorize to get a new code
 		resp, _ = b.get(authzURL, nil)
 		loc, _ = url.Parse(resp.Header.Get("Location"))
 		authCode = loc.Query().Get("code")
@@ -97,27 +97,27 @@ var _ = Describe("11 OIDC 1.0 PKCE + two_factor ACR + 密钥轮换", func() {
 		Expect(claims["acr"]).To(Equal("two_factor"))
 		oldKid := parseKid(idToken)
 
-		// SDK 本地验签：通过注入的 HTTP 无法直接访问 fiber Test，这里用服务端 JWKS 验证签名
+		// SDK local verify: injected HTTP cannot hit fiber Test directly, so verify via server JWKS
 		verifyWithJWKS(fiberApp, idToken)
 
-		// 轮换
+		// rotate
 		_, err = app.IAM.RotateKey(ctx, "EdDSA")
 		Expect(err).NotTo(HaveOccurred())
 		old, err := env.Store.Ent.SigningKey.Query().Where(signingkey.IDEQ(oldKid)).Only(ctx)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(string(old.Status)).To(Equal("verify_only"))
 
-		// 旧 token 仍可验签
+		// old token can still be verified
 		verifyWithJWKS(fiberApp, idToken)
 
-		// 新签发 token 使用新 kid
+		// newly issued tokens use the new kid
 		resp, _ = b.get(authzURL, nil)
 		loc, _ = url.Parse(resp.Header.Get("Location"))
 		authCode = loc.Query().Get("code")
 		verifier2, challenge2 := sdk.GeneratePKCE()
 		_ = challenge2
 		st, tok = exchange(verifier2)
-		// verifier2 与 challenge 不匹配，预期失败
+		// verifier2 does not match challenge; expect failure
 		Expect(st).To(Equal(400))
 
 		resp, _ = b.get(authzURL, nil)

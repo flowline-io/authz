@@ -102,14 +102,14 @@ func (b *browser) postForm(path string, form url.Values) (*http.Response, string
 	return b.do(req)
 }
 
-// login 完成 1FA 登录。
+// login completes 1FA login.
 func (b *browser) login(username, password string) *http.Response {
 	tok := b.csrf("/portal/login")
 	resp, _ := b.postForm("/portal/login", url.Values{"username": {username}, "password": {password}, "_csrf": {tok}})
 	return resp
 }
 
-// enableTOTP 直接在数据库中为用户启用 TOTP，返回密钥。
+// enableTOTP enables TOTP for a user directly in the database and returns the secret.
 func enableTOTP(ctx context.Context, u testUser) string {
 	secret, err := authn.GenerateTOTPSecret()
 	Expect(err).NotTo(HaveOccurred())

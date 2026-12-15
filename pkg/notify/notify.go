@@ -1,4 +1,4 @@
-// Package notify 提供告警与验证通知通道（Webhook / 企业微信 / 飞书风格 JSON / 日志）。
+// Package notify provides alert and verification notification channels (Webhook / WeCom / Feishu-style JSON / logs).
 package notify
 
 import (
@@ -12,7 +12,7 @@ import (
 	"github.com/bytedance/sonic"
 )
 
-// Event 为一条通知。
+// Event is one notification.
 type Event struct {
 	Type     string         `json:"type"` // token_refresh_failed / rate_limited / regulation_locked / password_reset
 	Severity string         `json:"severity"`
@@ -22,15 +22,15 @@ type Event struct {
 	Time     time.Time      `json:"time"`
 }
 
-// Notifier 通知接口。
+// Notifier is the notification interface.
 type Notifier interface {
 	Notify(ctx context.Context, e Event) error
 }
 
-// LogFunc 日志回调。
+// LogFunc is a logging callback.
 type LogFunc func(msg string, e Event)
 
-// Multi 组合多个通知器，并记录最近事件（供管理台展示）。
+// Multi combines notifiers and records recent events (for admin display).
 type Multi struct {
 	mu       sync.Mutex
 	targets  []Notifier
@@ -65,7 +65,7 @@ func (m *Multi) Notify(ctx context.Context, e Event) error {
 	return firstErr
 }
 
-// Recent 返回最近通知（新的在前）。
+// Recent returns recent notifications (newest first).
 func (m *Multi) Recent() []Event {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -76,7 +76,7 @@ func (m *Multi) Recent() []Event {
 	return out
 }
 
-// Webhook 通过 HTTP POST JSON 发送通知。
+// Webhook sends notifications via HTTP POST JSON.
 type Webhook struct {
 	URL    string
 	Client *http.Client

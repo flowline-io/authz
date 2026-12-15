@@ -12,7 +12,7 @@ import (
 
 func nowFn() time.Time { return time.Now() }
 
-// AuditEntry 脱敏审计条目。
+// AuditEntry is a redacted audit entry.
 type AuditEntry struct {
 	ActionType    string
 	Action        string
@@ -28,7 +28,7 @@ type AuditEntry struct {
 	LatencyMS     int64
 }
 
-// AuditRepo 异步批量写入审计日志。
+// AuditRepo writes audit logs asynchronously in batches.
 type AuditRepo struct {
 	c     *ent.Client
 	ch    chan AuditEntry
@@ -44,7 +44,7 @@ func NewAuditRepo(c *ent.Client) *AuditRepo {
 	return a
 }
 
-// Write 非阻塞入队；队列满时丢弃（审计不阻塞主流程）。
+// Write enqueues without blocking; drops when the queue is full (audit must not block the main path).
 func (a *AuditRepo) Write(e AuditEntry) {
 	if e.Summary != nil {
 		clean := make(map[string]any, len(e.Summary))
@@ -134,7 +134,7 @@ func validLevel(s string) string {
 	return "none"
 }
 
-// Close 刷新剩余日志。
+// Close flushes remaining logs.
 func (a *AuditRepo) Close() {
 	a.once.Do(func() { close(a.stopC) })
 	a.wg.Wait()

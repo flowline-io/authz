@@ -21,7 +21,7 @@ templ flash(f *viewmodel.Flash) {
 	}
 }
 
-// Auth 门户页面布局。
+// Auth is the portal page layout.
 templ Auth(p viewmodel.Page) {
 	<!DOCTYPE html>
 	<html lang="zh-CN">
@@ -51,7 +51,7 @@ templ navLink(active, key, href, label string) {
 	</a>
 }
 
-// Nav 管理台侧边栏。
+// Nav is the admin sidebar.
 templ Nav(active string) {
 	<nav class="sidebar">
 		<a class="brand" href="/admin/">authz 管理台</a>
@@ -73,7 +73,7 @@ templ Nav(active string) {
 	</nav>
 }
 
-// Admin 管理台布局。
+// Admin is the admin console layout.
 templ Admin(p viewmodel.Page) {
 	<!DOCTYPE html>
 	<html lang="zh-CN">
@@ -100,7 +100,7 @@ templ Admin(p viewmodel.Page) {
 	</html>
 }
 
-// Portal 个人安全中心布局。
+// Portal is the personal security-center layout.
 templ Portal(p viewmodel.Page) {
 	<!DOCTYPE html>
 	<html lang="zh-CN">

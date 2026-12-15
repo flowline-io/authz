@@ -107,7 +107,7 @@ var _ = Describe("04 同 App 多账号 Webhook 隔离", func() {
 		Eventually(recvB.count, 10*time.Second, 100*time.Millisecond).Should(Equal(1))
 		Expect(recvA.count()).To(Equal(1))
 
-		// 内部签名可由项目密钥验证
+		// Internal signatures can be verified with the project secret
 		recvA.mu.Lock()
 		hdr, body := recvA.hdrs[0], recvA.bodies[0]
 		recvA.mu.Unlock()

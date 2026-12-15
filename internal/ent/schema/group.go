@@ -6,7 +6,7 @@ import (
 	"entgo.io/ent/schema/field"
 )
 
-// Group 12. 用户组与 RBAC 角色映射表（与 users 多对多）。
+// Group 12. User-group and RBAC role mapping table (many-to-many with users).
 type Group struct{ ent.Schema }
 
 func (Group) Mixin() []ent.Mixin { return []ent.Mixin{TimeMixin{}} }

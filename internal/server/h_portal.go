@@ -1,4 +1,4 @@
-// Package handlers 实现各路由分组的处理函数。
+// Package handlers implements handlers for each route group.
 package server
 
 import (
@@ -75,7 +75,7 @@ func (h *Portal) audit(c fiber.Ctx, action string, s *session.SessionState, user
 	h.App.Audit.Write(e)
 }
 
-// Index /portal -> 登录或安全中心。
+// Index /portal -> login or security center.
 func (h *Portal) Index(c fiber.Ctx) error {
 	if h.state(c) == nil {
 		return c.Redirect().To(withRD("/portal/login", c.Query("rd")))
@@ -102,7 +102,7 @@ func (h *Portal) defaultAfterLogin(s *session.SessionState) string {
 	return "/portal/security"
 }
 
-// Login 1FA 登录。
+// Login performs 1FA login.
 func (h *Portal) Login(c fiber.Ctx) error {
 	a := h.App
 	username := strings.TrimSpace(c.FormValue("username"))
@@ -148,7 +148,7 @@ func (h *Portal) Login(c fiber.Ctx) error {
 		AuthenticationLevel: session.LevelOneFactor, AuthMethods: []string{"pwd"},
 		FirstFactorAt: now, KeepMeLoggedIn: remember, ClientIP: ip, UserAgent: c.Get("User-Agent"),
 	}
-	// 防会话固定：若已有旧会话先销毁
+	// Anti session fixation: destroy any existing old session first
 	if old := h.token(c); old != "" {
 		_ = a.Sessions.Destroy(c.Context(), old)
 	}
@@ -181,7 +181,7 @@ func (h *Portal) Logout(c fiber.Ctx) error {
 	return c.Redirect().To("/portal/login")
 }
 
-// StepUpPage 2FA / Step-up 页面。
+// StepUpPage is the 2FA / step-up page.
 func (h *Portal) StepUpPage(c fiber.Ctx) error {
 	a := h.App
 	s := h.state(c)
@@ -231,7 +231,7 @@ func (h *Portal) regFail(c fiber.Ctx, s *session.SessionState) {
 	}
 }
 
-// TOTP 校验。
+// TOTP verification.
 func (h *Portal) TOTP(c fiber.Ctx) error {
 	a := h.App
 	s := h.state(c)
@@ -261,7 +261,7 @@ func (h *Portal) TOTP(c fiber.Ctx) error {
 	return h.afterSecondFactor(c, s, "otp")
 }
 
-// Recovery 恢复码校验。
+// Recovery verifies a recovery code.
 func (h *Portal) Recovery(c fiber.Ctx) error {
 	a := h.App
 	s := h.state(c)
@@ -334,7 +334,7 @@ func (h *Portal) WebAuthnLoginFinish(c fiber.Ctx) error {
 	if h.checkLocked(c, s) {
 		return JSON(c, 429, fiber.Map{"error": "尝试次数过多，已临时锁定"})
 	}
-	raw, err := a.Store.Redis.TakeKV(c.Context(), "wa:login:"+h.sid(c)) // 一次性消费 challenge
+	raw, err := a.Store.Redis.TakeKV(c.Context(), "wa:login:"+h.sid(c)) // consume the challenge once
 	if err != nil || raw == nil {
 		return JSON(c, 400, fiber.Map{"error": "challenge 已过期"})
 	}
@@ -421,7 +421,7 @@ func (h *Portal) WebAuthnRegisterFinish(c fiber.Ctx) error {
 	return JSON(c, 200, fiber.Map{"redirect": "/portal/security?ok=" + queryEscape("Passkey 绑定成功")})
 }
 
-// ---------- 找回密码 ----------
+// ---------- Password recovery ----------
 
 func (h *Portal) ResetPage(c fiber.Ctx) error {
 	return Render(c, 200, portal.Reset(page(h.App, c, "找回密码", ""), c.Query("sent") == "1"))
@@ -469,7 +469,7 @@ func (h *Portal) ResetConfirm(c fiber.Ctx) error {
 	return c.Redirect().To("/portal/login?ok=" + queryEscape("密码已重置，请重新登录"))
 }
 
-// ---------- 个人安全中心 ----------
+// ---------- Personal security center ----------
 
 func (h *Portal) Security(c fiber.Ctx) error {
 	a := h.App

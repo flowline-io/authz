@@ -7,7 +7,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// Connection 3. 账号/密钥实例（external_account_id 索引 + version 乐观锁）。
+// Connection 3. Account/key instance (external_account_id index + version optimistic lock).
 type Connection struct{ ent.Schema }
 
 func (Connection) Mixin() []ent.Mixin { return []ent.Mixin{TimeMixin{}} }

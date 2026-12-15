@@ -14,15 +14,15 @@ import (
 	"time"
 )
 
-// ReplayGuard 记录 totp_used:{uid}:{step}，防 90 秒内重放。
+// ReplayGuard records totp_used:{uid}:{step} to block replay within 90 seconds.
 type ReplayGuard interface {
-	// MarkUsed 首次标记返回 true；已使用过返回 false。
+	// MarkUsed returns true on first mark; false if already used.
 	MarkUsed(ctx context.Context, userID string, step int64, ttl time.Duration) (bool, error)
 }
 
 const totpPeriod = 30
 
-// GenerateTOTPSecret 生成 20 字节 Base32 密钥。
+// GenerateTOTPSecret generates a 20-byte Base32 secret.
 func GenerateTOTPSecret() (string, error) {
 	b := make([]byte, 20)
 	if _, err := rand.Read(b); err != nil {
@@ -31,7 +31,7 @@ func GenerateTOTPSecret() (string, error) {
 	return base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b), nil
 }
 
-// TOTPURI 生成 otpauth URI。
+// TOTPURI builds an otpauth URI.
 func TOTPURI(issuer, account, secret string) string {
 	return fmt.Sprintf("otpauth://totp/%s:%s?secret=%s&issuer=%s&algorithm=SHA1&digits=6&period=30",
 		url.PathEscape(issuer), url.PathEscape(account), secret, url.QueryEscape(issuer))
@@ -48,7 +48,7 @@ func hotp(secret []byte, counter uint64) string {
 	return fmt.Sprintf("%06d", code%1000000)
 }
 
-// TOTPCode 计算指定时间的 TOTP（测试辅助）。
+// TOTPCode computes TOTP for a given time (test helper).
 func TOTPCode(secret string, t time.Time) (string, error) {
 	key, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(strings.ToUpper(strings.TrimSpace(secret)))
 	if err != nil {
@@ -57,7 +57,7 @@ func TOTPCode(secret string, t time.Time) (string, error) {
 	return hotp(key, uint64(t.Unix()/totpPeriod)), nil
 }
 
-// ValidateTOTP 校验 TOTP（±1 步窗口），并通过 guard 防止重放。
+// ValidateTOTP verifies TOTP (±1 step window) and uses the guard to prevent replay.
 func ValidateTOTP(ctx context.Context, guard ReplayGuard, userID, secret, code string, now time.Time) (bool, error) {
 	code = strings.TrimSpace(code)
 	if len(code) != 6 {

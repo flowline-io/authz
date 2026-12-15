@@ -1,4 +1,4 @@
-// Package connector 负责 Provider 协议元数据、凭证注入与 JSONPath 提取。
+// Package connector handles provider protocol metadata, credential injection, and JSONPath extraction.
 package connector
 
 import (
@@ -21,7 +21,7 @@ const (
 	AuthBasic        = "basic"
 )
 
-// AuthConfig 对应 providers.auth_config。
+// AuthConfig corresponds to providers.auth_config.
 type AuthConfig struct {
 	AuthURL                string            `json:"auth_url,omitempty"`
 	TokenURL               string            `json:"token_url,omitempty"`
@@ -38,7 +38,7 @@ type AuthConfig struct {
 	DefaultScopes          []string          `json:"default_scopes,omitempty"`
 }
 
-// ParseAuthConfig 从 map 解析。
+// ParseAuthConfig parses from a map.
 func ParseAuthConfig(m map[string]any) (AuthConfig, error) {
 	var c AuthConfig
 	if len(m) == 0 {
@@ -52,7 +52,7 @@ func ParseAuthConfig(m map[string]any) (AuthConfig, error) {
 	return c, err
 }
 
-// Credential 为注入所需的凭证视图。
+// Credential is the credential view needed for injection.
 type Credential struct {
 	AccessToken string
 	APIKey      string
@@ -60,7 +60,7 @@ type Credential struct {
 	Password    string
 }
 
-// Inject 按 auth_type 将凭证注入上游请求头。
+// Inject injects credentials into upstream request headers by auth_type.
 func Inject(h http.Header, authType string, cfg AuthConfig, cred Credential) {
 	switch authType {
 	case AuthOAuth2, AuthBearer:
@@ -96,7 +96,7 @@ func Inject(h http.Header, authType string, cfg AuthConfig, cred Credential) {
 	}
 }
 
-// ExtractJSONPath 提取 JSONPath（支持 $.a.b[0].c 写法）。
+// ExtractJSONPath extracts a JSONPath (supports $.a.b[0].c).
 func ExtractJSONPath(body []byte, path string) string {
 	if path == "" || len(body) == 0 {
 		return ""
@@ -115,7 +115,7 @@ func ExtractJSONPath(body []byte, path string) string {
 	return r.String()
 }
 
-// ValidateOrigin 校验 base_url 仅为 Origin。
+// ValidateOrigin checks that base_url is Origin only.
 func ValidateOrigin(base string) error {
 	u, err := url.Parse(base)
 	if err != nil {

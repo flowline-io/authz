@@ -120,7 +120,7 @@ func (h *Admin) RuleAction(c fiber.Ctx) error {
 	return back(c, "/admin/rules", "ok", "已更新")
 }
 
-// RuleSimulate 策略模拟测试器。
+// RuleSimulate is the policy simulation tester.
 func (h *Admin) RuleSimulate(c fiber.Ctx) error {
 	a := h.App
 	req, err := access.RequestFromURL(c.FormValue("url"), c.FormValue("method"), c.FormValue("ip"))
@@ -336,7 +336,7 @@ func (h *Admin) PlaygroundRun(c fiber.Ctx) error {
 		d.Status = "请选择目标"
 		return Render(c, 200, admin.Playground(d))
 	}
-	// 服务端再次校验项目归属，防止越权
+	// Server re-checks project ownership to prevent privilege escalation
 	ok := false
 	for _, t := range d.Targets {
 		if t == c.FormValue("target") {

@@ -12,7 +12,7 @@ import (
 
 func http_status_text(code int) string { return http.StatusText(code) }
 
-// staticHandler 直接从 embed.FS 提供静态资源。
+// staticHandler serves static assets directly from embed.FS.
 func staticHandler(fsys fs.FS) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		name := strings.TrimPrefix(c.Params("*"), "/")

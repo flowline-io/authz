@@ -22,7 +22,7 @@ func originalRequest(c fiber.Ctx) (rawURL, method string) {
 	method = c.Get("X-Original-Method")
 	rawURL = c.Get("X-Original-URL")
 	if rawURL == "" {
-		// Traefik ForwardAuth 风格
+		// Traefik ForwardAuth style
 		proto := c.Get("X-Forwarded-Proto")
 		host := c.Get("X-Forwarded-Host")
 		uri := c.Get("X-Forwarded-Uri")
@@ -52,7 +52,7 @@ func clientIPOf(c fiber.Ctx) string {
 	return c.IP()
 }
 
-// basicAuth 无状态 1FA 校验（CLI/脚本）。
+// basicAuth is stateless 1FA verification (CLI/scripts).
 func (h *Authz) basicAuth(c fiber.Ctx) *session.SessionState {
 	hdr := c.Get("Authorization")
 	if !strings.HasPrefix(hdr, "Basic ") {
@@ -127,7 +127,7 @@ func (h *Authz) check(c fiber.Ctx) error {
 	}
 }
 
-// AuthRequest nginx auth_request 子请求。
+// AuthRequest handles the nginx auth_request subrequest.
 func (h *Authz) AuthRequest(c fiber.Ctx) error { return h.check(c) }
 
 // ForwardAuth Traefik/APISIX forward-auth。

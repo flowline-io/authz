@@ -61,7 +61,7 @@ func (h *OIDC) Authorize(c fiber.Ctx) error {
 	}
 	rawQuery := string(c.Request().URI().QueryString())
 	if c.Method() == fiber.MethodPost {
-		// POST 同意时参数位于 query string
+		// On POST consent, parameters are in the query string
 		rawQuery = string(c.Request().URI().QueryString())
 	}
 	self := "/oauth2/authorize"

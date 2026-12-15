@@ -34,7 +34,7 @@ func bootstrapCmd() *cobra.Command {
 				return err
 			}
 			if err := d.store.Ent.Group.Create().SetSlug("super_admins").SetDisplayName("超级管理员").OnConflictColumns(group.FieldSlug).DoNothing().Exec(ctx); err != nil {
-				// DoNothing 在无冲突时可能返回错误，忽略已存在
+				// DoNothing may error when there is no conflict; ignore already-exists
 				if exists, _ := d.store.Ent.Group.Query().Where(group.SlugEQ("super_admins")).Exist(ctx); !exists {
 					return err
 				}
@@ -72,7 +72,7 @@ func bootstrapCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			// 默认规则：/admin 强制 two_factor；其余默认 deny（无命中即 deny）
+			// Default rules: /admin requires two_factor; everything else defaults to deny (no match => deny)
 			if n, _ := d.store.Ent.AccessRule.Query().Count(ctx); n == 0 {
 				_, errSave := d.store.Ent.AccessRule.Create().SetPriority(1).SetDescription("管理台强制 2FA").
 					SetResources([]string{"^/admin(/.*)?$"}).SetSubjects([]string{"scope:staff"}).

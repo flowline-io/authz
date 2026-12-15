@@ -10,7 +10,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// WebAuthnUser 适配 webauthn.User。
+// WebAuthnUser adapts webauthn.User.
 type WebAuthnUser struct {
 	ID          uuid.UUID
 	Name        string
@@ -23,7 +23,7 @@ func (u *WebAuthnUser) WebAuthnName() string                       { return u.Na
 func (u *WebAuthnUser) WebAuthnDisplayName() string                { return u.DisplayName }
 func (u *WebAuthnUser) WebAuthnCredentials() []webauthn.Credential { return u.Creds }
 
-// StoredCredential 为数据库中的凭证视图。
+// StoredCredential is the credential view in the database.
 type StoredCredential struct {
 	CredentialID    []byte
 	PublicKey       []byte
@@ -36,7 +36,7 @@ type StoredCredential struct {
 	CloneWarning    bool
 }
 
-// ToWebAuthn 转换。
+// ToWebAuthn converts to webauthn types.
 func (s StoredCredential) ToWebAuthn() webauthn.Credential {
 	var ts []protocol.AuthenticatorTransport
 	for _, t := range s.Transports {
@@ -56,7 +56,7 @@ func (s StoredCredential) ToWebAuthn() webauthn.Credential {
 	}
 }
 
-// FromWebAuthn 转换。
+// FromWebAuthn converts from webauthn types.
 func FromWebAuthn(c *webauthn.Credential) StoredCredential {
 	s := StoredCredential{
 		CredentialID:    c.ID,
@@ -76,7 +76,7 @@ func FromWebAuthn(c *webauthn.Credential) StoredCredential {
 	return s
 }
 
-// WebAuthnService 封装 go-webauthn。
+// WebAuthnService wraps go-webauthn.
 type WebAuthnService struct {
 	wa *webauthn.WebAuthn
 }
@@ -95,7 +95,7 @@ func NewWebAuthnService(rpID, rpName string, origins []string) (*WebAuthnService
 
 const WebAuthnChallengeTTL = 2 * time.Minute
 
-// BeginRegistration 开始注册 Passkey。
+// BeginRegistration starts Passkey registration.
 func (s *WebAuthnService) BeginRegistration(u *WebAuthnUser) (*protocol.CredentialCreation, *webauthn.SessionData, error) {
 	var excl []protocol.CredentialDescriptor
 	for _, c := range u.Creds {
@@ -107,7 +107,7 @@ func (s *WebAuthnService) BeginRegistration(u *WebAuthnUser) (*protocol.Credenti
 	)
 }
 
-// FinishRegistration 完成注册。
+// FinishRegistration finishes registration.
 func (s *WebAuthnService) FinishRegistration(u *WebAuthnUser, sd webauthn.SessionData, body []byte) (*webauthn.Credential, error) {
 	parsed, err := protocol.ParseCredentialCreationResponseBytes(body)
 	if err != nil {
@@ -116,14 +116,14 @@ func (s *WebAuthnService) FinishRegistration(u *WebAuthnUser, sd webauthn.Sessio
 	return s.wa.CreateCredential(u, sd, parsed)
 }
 
-// BeginLogin 开始 2FA / 无密码登录。
+// BeginLogin starts 2FA / passwordless login.
 func (s *WebAuthnService) BeginLogin(u *WebAuthnUser) (*protocol.CredentialAssertion, *webauthn.SessionData, error) {
 	return s.wa.BeginLogin(u, webauthn.WithUserVerification(protocol.VerificationPreferred))
 }
 
 var ErrCloneDetected = errors.New("authn: WebAuthn SignCount 回退，疑似凭证克隆")
 
-// FinishLogin 完成断言校验，并检查 SignCount 防克隆。
+// FinishLogin finishes assertion verification and checks SignCount against cloning.
 func (s *WebAuthnService) FinishLogin(u *WebAuthnUser, sd webauthn.SessionData, body []byte) (*webauthn.Credential, error) {
 	parsed, err := protocol.ParseCredentialRequestResponseBytes(body)
 	if err != nil {

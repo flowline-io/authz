@@ -16,15 +16,15 @@ var (
 	ErrPathTraversal = errors.New("httpx: 非法相对路径")
 )
 
-// Resolver 便于测试注入。
+// Resolver is injectable for tests.
 type Resolver interface {
 	LookupNetIP(ctx context.Context, network, host string) ([]netip.Addr, error)
 }
 
-// SSRFGuard 校验上游目标。
+// SSRFGuard validates upstream targets.
 type SSRFGuard struct {
 	Resolver     Resolver
-	AllowPrivate bool // 仅用于本地/测试环境的内网 Provider
+	AllowPrivate bool // only for private Providers in local/test environments
 	AllowHTTP    bool
 }
 
@@ -32,7 +32,7 @@ func NewSSRFGuard(allowPrivate, allowHTTP bool) *SSRFGuard {
 	return &SSRFGuard{Resolver: net.DefaultResolver, AllowPrivate: allowPrivate, AllowHTTP: allowHTTP}
 }
 
-// CleanRelativePath 清洗代理相对路径，拦截 ../、反斜杠、编码绕过与绝对 URL。
+// CleanRelativePath sanitizes the proxy relative path and blocks ../, backslashes, encoding bypasses, and absolute URLs.
 func CleanRelativePath(p string) (string, error) {
 	if p == "" {
 		return "/", nil
@@ -69,7 +69,7 @@ func CleanRelativePath(p string) (string, error) {
 	return cleaned, nil
 }
 
-// BuildUpstreamURL 拼接 Origin + 可选 strip 前缀 + 相对路径 + query。
+// BuildUpstreamURL joins Origin + optional strip prefix + relative path + query.
 func BuildUpstreamURL(baseURL, stripPrefix, relPath, rawQuery string) (*url.URL, error) {
 	base, err := url.Parse(baseURL)
 	if err != nil {
@@ -118,7 +118,7 @@ var blockedPrefixes = []netip.Prefix{
 	netip.MustParsePrefix("64:ff9b::/96"),
 }
 
-// IsBlockedIP 判断是否为内网/回环/链路本地/元数据等地址。
+// IsBlockedIP reports whether an address is private/loopback/link-local/metadata, etc.
 func IsBlockedIP(ip netip.Addr) bool {
 	ip = ip.Unmap()
 	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() ||
@@ -133,7 +133,7 @@ func IsBlockedIP(ip netip.Addr) bool {
 	return false
 }
 
-// CheckURL 校验 scheme、allowed_hosts 与 DNS 解析结果。
+// CheckURL validates scheme, allowed_hosts, and DNS resolution results.
 func (g *SSRFGuard) CheckURL(ctx context.Context, u *url.URL, allowedHosts []string) error {
 	if u.Scheme != "https" && !(u.Scheme == "http" && g.AllowHTTP) {
 		return fmt.Errorf("%w: 不允许的协议 %s", ErrSSRF, u.Scheme)

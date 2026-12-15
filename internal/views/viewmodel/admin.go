@@ -1,6 +1,6 @@
 package viewmodel
 
-// Field 管理台表单字段。
+// Field is an admin form field.
 type Field struct {
 	Name        string
 	Label       string
@@ -12,7 +12,7 @@ type Field struct {
 	Required    bool
 }
 
-// Action 行操作按钮（POST）。
+// Action is a row action button (POST).
 type Action struct {
 	Label   string
 	URL     string
@@ -20,13 +20,13 @@ type Action struct {
 	Confirm string
 }
 
-// AdminRow 带操作的表格行。
+// AdminRow is a table row with actions.
 type AdminRow struct {
 	Cells   []string
 	Actions []Action
 }
 
-// ResourcePage 通用资源管理页：表格 + 新建表单。
+// ResourcePage is a generic resource admin page: table + create form.
 type ResourcePage struct {
 	Page
 	Columns    []string
@@ -35,10 +35,10 @@ type ResourcePage struct {
 	Fields     []Field
 	CreateText string
 	Note       string
-	Extra      []Action // 页面级 POST 操作
+	Extra      []Action // page-level POST actions
 }
 
-// SecretNotice 一次性展示的密钥（仅创建后显示一次）。
+// SecretNotice is a one-time-displayed secret (shown only once after creation).
 type SecretNotice struct {
 	Page
 	Title string

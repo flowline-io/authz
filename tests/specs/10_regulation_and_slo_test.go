@@ -56,7 +56,7 @@ var _ = Describe("10 Regulation 防爆破与全端踢人（SLO）", func() {
 			Expect(r.StatusCode).To(BeElementOf(302, 303))
 		}
 
-		// 禁用账号
+		// disable the account
 		b3 := newBrowser(fiberApp)
 		Expect(b3.login(u.Username, u.Password).StatusCode).To(BeElementOf(302, 303))
 		Expect(env.Store.Ent.User.UpdateOneID(u.ID).SetStatus("disabled").Exec(ctx)).To(Succeed())

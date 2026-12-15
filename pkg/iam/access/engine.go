@@ -1,4 +1,4 @@
-// Package access 实现 Authelia 风格规则求值引擎（内存编译快照 atomic.Pointer + CIDR/正则/Subject 匹配）。
+// Package access implements an Authelia-style rule evaluation engine (in-memory compiled snapshot via atomic.Pointer + CIDR/regexp/subject matching).
 package access
 
 import (
@@ -22,7 +22,7 @@ const (
 	PolicyDeny      Policy = "deny"
 )
 
-// Rule 为 access_rules 表的一行。
+// Rule is one row from the access_rules table.
 type Rule struct {
 	ID                       string
 	Priority                 int
@@ -43,12 +43,12 @@ type compiledRule struct {
 	networks  []netip.Prefix
 }
 
-// CompiledRules 预编译规则快照。
+// CompiledRules is a precompiled rules snapshot.
 type CompiledRules struct {
 	rules []compiledRule
 }
 
-// Engine 规则引擎。
+// Engine is the rules engine.
 type Engine struct {
 	snapshot atomic.Pointer[CompiledRules]
 }
@@ -105,7 +105,7 @@ func compileDomainCached(d string) *regexp.Regexp {
 	return compileDomain(d)
 }
 
-// Compile 预编译规则。
+// Compile precompiles rules.
 func Compile(rules []Rule) (*CompiledRules, error) {
 	sorted := append([]Rule(nil), rules...)
 	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].Priority < sorted[j].Priority })
@@ -143,7 +143,7 @@ func Compile(rules []Rule) (*CompiledRules, error) {
 	return out, nil
 }
 
-// Load 编译并原子替换快照。
+// Load compiles and atomically replaces the snapshot.
 func (e *Engine) Load(rules []Rule) error {
 	c, err := Compile(rules)
 	if err != nil {
@@ -153,10 +153,10 @@ func (e *Engine) Load(rules []Rule) error {
 	return nil
 }
 
-// Snapshot 返回当前快照。
+// Snapshot returns the current snapshot.
 func (e *Engine) Snapshot() *CompiledRules { return e.snapshot.Load() }
 
-// Request 为一次鉴权请求。
+// Request is one authorization request.
 type Request struct {
 	Domain string
 	Path   string
@@ -164,7 +164,7 @@ type Request struct {
 	IP     netip.Addr
 }
 
-// RequestFromURL 解析原始 URL。
+// RequestFromURL parses a raw URL.
 func RequestFromURL(rawURL, method, ip string) (Request, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil {
@@ -261,8 +261,8 @@ type Decision int
 const (
 	DecisionDeny Decision = iota
 	DecisionAllow
-	DecisionUnauthenticated // 需要 1FA 登录
-	DecisionStepUp          // 需要 2FA 升阶
+	DecisionUnauthenticated // requires 1FA login
+	DecisionStepUp          // requires 2FA step-up
 )
 
 func (d Decision) String() string {
@@ -277,7 +277,7 @@ func (d Decision) String() string {
 	return "deny"
 }
 
-// Result 求值结果。
+// Result is the evaluation result.
 type Result struct {
 	Decision    Decision
 	Policy      Policy
@@ -286,8 +286,8 @@ type Result struct {
 	MatchedRule *Rule
 }
 
-// Evaluate 按 priority First-Match-Wins 求值；无命中默认 deny。
-// subject 为 nil 表示匿名。subjectUnknown 为 true 表示尚未认证（subjects 规则需要身份才能判断）。
+// Evaluate uses priority First-Match-Wins; default deny when nothing matches.
+// subject nil means anonymous. subjectUnknown true means not yet authenticated (subject rules need an identity to decide).
 func (e *Engine) Evaluate(req Request, s *session.SessionState) Result {
 	snap := e.snapshot.Load()
 	level := session.LevelNone
@@ -301,7 +301,7 @@ func (e *Engine) Evaluate(req Request, s *session.SessionState) Result {
 		}
 		if len(c.Subjects) > 0 {
 			if level < session.LevelOneFactor {
-				// 需要身份才能判定 subject：先要求登录。
+				// Identity is required to evaluate subject: require login first.
 				return Result{Decision: DecisionUnauthenticated, Policy: c.Policy, RuleID: c.ID, AllowHeader: c.AllowHeaderAuthorization}
 			}
 			if !c.matchSubject(s) {
@@ -336,5 +336,5 @@ func (e *Engine) Evaluate(req Request, s *session.SessionState) Result {
 	return Result{Decision: DecisionDeny, Policy: PolicyDeny}
 }
 
-// Rules 返回快照中的规则（用于管理台展示）。
+// Rules returns rules from the snapshot (for admin display).
 func (c *CompiledRules) Len() int { return len(c.rules) }

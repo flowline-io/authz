@@ -28,14 +28,14 @@ const (
 	localsClientIP  = "ac.client_ip"
 )
 
-// Render 渲染 templ 组件。
+// Render renders a templ component.
 func Render(c fiber.Ctx, status int, comp templ.Component) error {
 	c.Set(fiber.HeaderContentType, fiber.MIMETextHTMLCharsetUTF8)
 	c.Status(status)
 	return comp.Render(c.Context(), c.Response().BodyWriter())
 }
 
-// JSON 使用 sonic 输出 JSON。
+// JSON writes JSON via sonic.
 func JSON(c fiber.Ctx, status int, v any) error {
 	b, err := sonic.Marshal(v)
 	if err != nil {
@@ -95,7 +95,7 @@ func (a *App) clearSessionCookie(c fiber.Ctx) {
 		Secure: a.Cfg.Session.CookieSecure, SameSite: fiber.CookieSameSiteLaxMode, Domain: a.Cfg.Session.CookieDomain})
 }
 
-// page 构造页面基础数据。
+// page builds base page data.
 func (a *App) page(c fiber.Ctx, title, active string) viewmodel.Page {
 	p := viewmodel.Page{Title: title, Active: active}
 	if s := currentSession(c); s != nil {
@@ -128,7 +128,7 @@ func urlQueryEscape(s string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(urlEncode(s), "+", "%20"), "#", "%23")
 }
 
-// ipInCIDRs 判断 ip 是否属于任一 CIDR。
+// ipInCIDRs reports whether an IP belongs to any CIDR.
 func ipInCIDRs(ip string, cidrs []string) bool {
 	addr, err := netip.ParseAddr(strings.TrimSpace(ip))
 	if err != nil {

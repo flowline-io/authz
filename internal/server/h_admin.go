@@ -66,10 +66,10 @@ func atoi(s string, def int) int {
 
 func checked(c fiber.Ctx, name string) bool { return c.FormValue(name) == "1" }
 
-// superAdmin 判断是否超级管理员。
+// superAdmin reports whether the user is a super admin.
 func superAdmin(s *session.SessionState) bool { return s != nil && s.InGroup("super_admins") }
 
-// allowedProjects 返回用户可管理的项目；nil 表示全部。
+// allowedProjects returns projects the user may manage; nil means all.
 func allowedProjects(s *session.SessionState) map[string]bool {
 	if s == nil {
 		return map[string]bool{}

@@ -10,7 +10,7 @@ import (
 	"authz/public"
 )
 
-// NewFiber 创建 Fiber v3 应用并挂载路由。
+// NewFiber creates a Fiber v3 app and mounts routes.
 func NewFiber(a *App) *fiber.App {
 	limit := a.Cfg.Server.BodyLimitMB
 	if limit <= 0 {
@@ -20,7 +20,7 @@ func NewFiber(a *App) *fiber.App {
 		AppName:      "authz",
 		BodyLimit:    limit * 1024 * 1024,
 		ReadTimeout:  60 * time.Second,
-		WriteTimeout: 0, // 允许流式响应
+		WriteTimeout: 0, // allow streaming responses
 		ErrorHandler: func(c fiber.Ctx, err error) error {
 			code := fiber.StatusInternalServerError
 			if e, ok := err.(*fiber.Error); ok {
@@ -88,18 +88,18 @@ func NewFiber(a *App) *fiber.App {
 	oa.Post("/revoke", o.Revoke)
 	oa.Get("/logout", o.Logout)
 
-	// Authz 子请求（仅内网）
+	// Authz subrequest (internal network only)
 	az := NewAuthz(a)
 	authz := f.Group("/api/authz", Session(a, false, "/portal/login"))
 	authz.Get("/auth-request", az.AuthRequest)
 	authz.Get("/forward-auth", az.ForwardAuth)
 	authz.All("/auth-request", az.AuthRequest)
 
-	// 出向代理（仅内网）
+	// Outbound proxy (internal network only)
 	px := NewProxy(a)
 	f.All("/v1/proxy/:target_type/:slug/*", ProjectToken(a), px.Handle)
 
-	// Admin：强制 two_factor + staff RBAC
+	// Admin: require two_factor + staff RBAC
 	ad := NewAdmin(a)
 	admin := f.Group("/admin", Session(a, true, "/portal/login"), RBAC(a), CSRF(a))
 	admin.Get("/", ad.Dashboard)

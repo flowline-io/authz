@@ -10,7 +10,7 @@ import (
 
 type ctxKey struct{}
 
-// Identity 为边缘网关注入的可信身份。
+// Identity is the trusted identity injected by the edge gateway.
 type Identity struct {
 	User   string
 	Groups []string
@@ -18,7 +18,7 @@ type Identity struct {
 	Email  string
 }
 
-// IdentityFromContext 取出身份。
+// IdentityFromContext extracts the identity.
 func IdentityFromContext(ctx context.Context) (Identity, bool) {
 	id, ok := ctx.Value(ctxKey{}).(Identity)
 	return id, ok
@@ -52,8 +52,8 @@ func trusted(a netip.Addr, cidrs []string) bool {
 	return false
 }
 
-// TrustedHeaderMiddleware 校验请求来自可信边缘网关 CIDR 后解析 Remote-* 头注入 context。
-// 非可信来源携带的 Remote-* 头一律忽略。
+// TrustedHeaderMiddleware verifies the request comes from a trusted edge-gateway CIDR, then parses Remote-* headers into context.
+// Remote-* headers from untrusted sources are always ignored.
 func TrustedHeaderMiddleware(trustedProxyCIDRs []string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

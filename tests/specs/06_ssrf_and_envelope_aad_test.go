@@ -50,12 +50,12 @@ var _ = Describe("06 SSRF 与信封 AAD 防篡改", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(string(pt)).To(Equal("secret-of-row-1"))
 
-		_, err = kr.Decrypt(env1, "row-2") // 跨行移植
+		_, err = kr.Decrypt(env1, "row-2") // cross-row transplant
 		Expect(err).To(HaveOccurred())
 
 		moved := *env1
 		moved.KeyVersion = 2
-		_, err = kr.Decrypt(&moved, "row-1") // 跨版本移植
+		_, err = kr.Decrypt(&moved, "row-1") // cross-version transplant
 		Expect(err).To(HaveOccurred())
 
 		tampered := *env1

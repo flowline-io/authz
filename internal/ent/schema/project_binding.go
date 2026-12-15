@@ -6,7 +6,7 @@ import (
 	"entgo.io/ent/schema/index"
 )
 
-// ProjectBinding 7. 项目出向代理授权与 QPS 配额。
+// ProjectBinding 7. Project outbound proxy authorization and QPS quota.
 type ProjectBinding struct{ ent.Schema }
 
 func (ProjectBinding) Mixin() []ent.Mixin { return []ent.Mixin{TimeMixin{}} }

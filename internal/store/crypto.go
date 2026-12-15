@@ -6,7 +6,7 @@ import (
 	"authz/pkg/auth"
 )
 
-// Cipher 封装信封加密，按行 ID 绑定 AAD。
+// Cipher wraps envelope encryption and binds AAD to the row ID.
 type Cipher struct {
 	KR *auth.Keyring
 }
@@ -22,7 +22,7 @@ func (c *Cipher) Open(id string, ct, dek []byte, kv int) ([]byte, error) {
 	return c.KR.Decrypt(&auth.Envelope{Ciphertext: ct, EncryptedDEK: dek, KeyVersion: kv}, id)
 }
 
-// SealJSON 加密 JSON 对象。
+// SealJSON encrypts a JSON object.
 func (c *Cipher) SealJSON(id string, v any) (*auth.Envelope, error) {
 	b, err := sonic.Marshal(v)
 	if err != nil {
@@ -31,7 +31,7 @@ func (c *Cipher) SealJSON(id string, v any) (*auth.Envelope, error) {
 	return c.Seal(id, b)
 }
 
-// OpenJSON 解密 JSON 对象。
+// OpenJSON decrypts a JSON object.
 func (c *Cipher) OpenJSON(id string, ct, dek []byte, kv int, v any) error {
 	b, err := c.Open(id, ct, dek, kv)
 	if err != nil || len(b) == 0 {
@@ -40,7 +40,7 @@ func (c *Cipher) OpenJSON(id string, ct, dek []byte, kv int, v any) error {
 	return sonic.Unmarshal(b, v)
 }
 
-// AppSecrets apps.encrypted_secrets 明文结构。
+// AppSecrets is the plaintext structure for apps.encrypted_secrets.
 type AppSecrets struct {
 	ClientSecret  string `json:"client_secret,omitempty"`
 	WebhookSecret string `json:"webhook_secret,omitempty"`

@@ -1,4 +1,4 @@
-// Package sdk 是供业务项目（Project A/B）引用的轻量 SDK，仅依赖标准库 + resty.dev/v3 + bytedance/sonic。
+// Package sdk is a lightweight SDK for business projects (Project A/B), depending only on the standard library + resty.dev/v3 + bytedance/sonic.
 package sdk
 
 import (
@@ -14,7 +14,7 @@ import (
 	"resty.dev/v3"
 )
 
-// Hub 为 authz 客户端。
+// Hub is the authz client.
 type Hub struct {
 	baseURL      string
 	projectToken string
@@ -23,12 +23,12 @@ type Hub struct {
 
 type Option func(*Hub)
 
-// WithHTTPClient 自定义底层 *http.Client。
+// WithHTTPClient customizes the underlying *http.Client.
 func WithTimeout(d time.Duration) Option {
 	return func(h *Hub) { h.client.SetTimeout(d) }
 }
 
-// New 创建 Hub。baseURL 例如 http://authz.internal:8080。
+// New creates a Hub. baseURL example: http://authz.internal:8080.
 func New(baseURL, projectToken string, opts ...Option) *Hub {
 	h := &Hub{baseURL: strings.TrimRight(baseURL, "/"), projectToken: projectToken}
 	h.client = resty.New().SetTimeout(60 * time.Second).SetLoggerWarnLevel(false)
@@ -44,7 +44,7 @@ func New(baseURL, projectToken string, opts ...Option) *Hub {
 	return h
 }
 
-// Target 指向一个 connection 或 pool。
+// Target points to a connection or pool.
 type Target struct {
 	hub  *Hub
 	kind string
@@ -54,7 +54,7 @@ type Target struct {
 func (h *Hub) Conn(slug string) *Target { return &Target{hub: h, kind: "connection", slug: slug} }
 func (h *Hub) Pool(slug string) *Target { return &Target{hub: h, kind: "pool", slug: slug} }
 
-// Request 代理请求。
+// Request is a proxy request.
 type Request struct {
 	Method string
 	Path   string
@@ -64,7 +64,7 @@ type Request struct {
 	JSON   any
 }
 
-// Response 流式响应，使用后必须 Close。
+// Response is a streaming response; Close after use.
 type Response struct {
 	StatusCode int
 	Header     http.Header
@@ -78,13 +78,13 @@ func (r *Response) Close() error {
 	return nil
 }
 
-// Bytes 读取全部响应体并关闭。
+// Bytes reads the full response body and closes it.
 func (r *Response) Bytes() ([]byte, error) {
 	defer r.Close()
 	return io.ReadAll(r.Body)
 }
 
-// Decode 用 sonic 解析 JSON 响应。
+// Decode parses a JSON response with sonic.
 func (r *Response) Decode(v any) error {
 	b, err := r.Bytes()
 	if err != nil {
@@ -106,7 +106,7 @@ func (t *Target) url(path, query string) string {
 	return u
 }
 
-// DoStream 发送代理请求并返回流式响应。
+// DoStream sends a proxy request and returns a streaming response.
 func (t *Target) DoStream(ctx context.Context, req Request) (*Response, error) {
 	if req.Method == "" {
 		req.Method = http.MethodGet
@@ -137,7 +137,7 @@ func (t *Target) DoStream(ctx context.Context, req Request) (*Response, error) {
 	return &Response{StatusCode: raw.StatusCode, Header: raw.Header, Body: raw.Body}, nil
 }
 
-// Do 发送请求并读取完整响应。
+// Do sends a request and reads the full response.
 func (t *Target) Do(ctx context.Context, req Request) (*Response, []byte, error) {
 	resp, err := t.DoStream(ctx, req)
 	if err != nil {
@@ -153,12 +153,12 @@ func (t *Target) Do(ctx context.Context, req Request) (*Response, []byte, error)
 	return resp, b, nil
 }
 
-// Get 快捷 GET。
+// Get is a convenience GET.
 func (t *Target) Get(ctx context.Context, path string) (*Response, []byte, error) {
 	return t.Do(ctx, Request{Method: http.MethodGet, Path: path})
 }
 
-// PostJSON 快捷 POST JSON。
+// PostJSON is a convenience JSON POST.
 func (t *Target) PostJSON(ctx context.Context, path string, body any) (*Response, []byte, error) {
 	return t.Do(ctx, Request{Method: http.MethodPost, Path: path, JSON: body})
 }

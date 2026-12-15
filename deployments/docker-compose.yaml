@@ -31,7 +31,7 @@ services:
     environment:
       AUTHZ_DATABASE_DSN: "postgres://authz:authz@postgres:5432/authz?sslmode=disable"
       AUTHZ_REDIS_ADDR: "redis:6379"
-      # KEK 通过环境变量注入（示例值仅供本地开发，生产请使用 Secret）
+      # KEK is injected via environment variable (sample value is for local dev only; use a Secret in production)
       AUTHZ_KEK: "${AUTHZ_KEK:?请设置 AUTHZ_KEK}"
       AUTHZ_BOOTSTRAP_ADMIN_PASS: "${AUTHZ_BOOTSTRAP_ADMIN_PASS:-}"
     expose:
