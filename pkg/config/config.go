@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 
@@ -24,6 +25,8 @@ type Config struct {
 	WebAuthn WebAuthnConfig `mapstructure:"webauthn"`
 	OIDC     OIDCConfig     `mapstructure:"oidc"`
 	Notify   NotifyConfig   `mapstructure:"notify"`
+	// ExternalLogin configures external OAuth/OIDC identity providers usable as a first factor.
+	ExternalLogin ExternalLoginConfig `mapstructure:"external_login"`
 }
 
 type ServerConfig struct {
@@ -103,7 +106,43 @@ type NotifyConfig struct {
 	SMTPFrom     string   `mapstructure:"smtp_from"`
 	SMTPTo       []string `mapstructure:"smtp_to"`
 	SMTPTLS      string   `mapstructure:"smtp_tls"` // starttls (default) | tls | none
+	// WeCom group robot webhook URL (https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=...).
+	WeComWebhookURL string `mapstructure:"wecom_webhook_url"`
+	// Feishu custom bot webhook URL (https://open.feishu.cn/open-apis/bot/v2/hook/...).
+	FeishuWebhookURL string `mapstructure:"feishu_webhook_url"`
+	// FeishuSecret is the optional signature secret of the Feishu bot.
+	FeishuSecret string `mapstructure:"feishu_secret"`
 }
+
+// ExternalLoginConfig lists external identity providers for 1FA login.
+type ExternalLoginConfig struct {
+	Providers []ExternalProviderConfig `mapstructure:"providers"`
+}
+
+// ExternalProviderConfig is one external OAuth 2.0 / OIDC login provider.
+// Prefer env AUTHZ_EXTERNAL_LOGIN_<ID>_CLIENT_SECRET (ID upper-cased, '-' replaced by '_')
+// over writing client_secret in the config file.
+type ExternalProviderConfig struct {
+	ID           string   `mapstructure:"id"`
+	DisplayName  string   `mapstructure:"display_name"`
+	ClientID     string   `mapstructure:"client_id"`
+	ClientSecret string   `mapstructure:"client_secret"`
+	AuthURL      string   `mapstructure:"auth_url"`
+	TokenURL     string   `mapstructure:"token_url"`
+	UserinfoURL  string   `mapstructure:"userinfo_url"`
+	Scopes       []string `mapstructure:"scopes"`
+	// UsernameClaim, when set, matches the local account by that userinfo claim against users.username.
+	// Otherwise the account is matched by verified email against users.email.
+	UsernameClaim string `mapstructure:"username_claim"`
+	// EmailClaim defaults to "email".
+	EmailClaim string `mapstructure:"email_claim"`
+	// AllowedEmailDomains optionally restricts which email domains may log in.
+	AllowedEmailDomains []string `mapstructure:"allowed_email_domains"`
+	// DisablePKCE turns off PKCE S256 (enabled by default).
+	DisablePKCE bool `mapstructure:"disable_pkce"`
+}
+
+var externalIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
 // Default returns the default config.
 func Default() *Config {
@@ -217,6 +256,30 @@ func (c *Config) Validate() error {
 	case "", "starttls", "tls", "none":
 	default:
 		return errors.New("config: notify.smtp_tls must be starttls, tls, or none")
+	}
+	seen := map[string]bool{}
+	for i := range c.ExternalLogin.Providers {
+		p := &c.ExternalLogin.Providers[i]
+		p.ID = strings.TrimSpace(p.ID)
+		if p.ID == "" || !externalIDRe.MatchString(p.ID) {
+			return errors.New("config: external_login.providers[].id must be non-empty and contain only letters, digits, '-' or '_'")
+		}
+		if seen[p.ID] {
+			return fmt.Errorf("config: duplicate external_login provider id %q", p.ID)
+		}
+		seen[p.ID] = true
+		if env := os.Getenv("AUTHZ_EXTERNAL_LOGIN_" + strings.ToUpper(strings.ReplaceAll(p.ID, "-", "_")) + "_CLIENT_SECRET"); env != "" {
+			p.ClientSecret = env
+		}
+		if p.ClientID == "" || p.AuthURL == "" || p.TokenURL == "" || p.UserinfoURL == "" {
+			return fmt.Errorf("config: external_login provider %q requires client_id, auth_url, token_url and userinfo_url", p.ID)
+		}
+		if p.DisplayName == "" {
+			p.DisplayName = p.ID
+		}
+		if p.EmailClaim == "" {
+			p.EmailClaim = "email"
+		}
 	}
 	if c.Security.KEKVersion <= 0 {
 		c.Security.KEKVersion = 1

@@ -162,7 +162,11 @@ func (h *Admin) Connections(c fiber.Ctx) error {
 	for _, ap := range apps {
 		appSlug[ap.ID] = ap.Slug
 	}
+	visConns, _, allVisible := h.visibleTargets(c)
 	for _, r := range rows {
+		if !allVisible && !visConns[r.Slug] {
+			continue
+		}
 		as := "-"
 		if r.AppID != nil {
 			as = appSlug[*r.AppID]
@@ -177,6 +181,7 @@ func (h *Admin) Connections(c fiber.Ctx) error {
 		}
 		p.Rows = append(p.Rows, viewmodel.AdminRow{
 			Cells: []string{r.Slug, r.ProviderID, as, r.ExternalAccountID, status, ftp(r.ExpiresAt), strconv.FormatInt(r.Version, 10), cred},
+			Links: []viewmodel.LinkAction{{Label: "Rotate credentials", URL: "/admin/connections/" + r.ID.String() + "/credentials"}},
 			Actions: []viewmodel.Action{
 				{Label: "Force refresh", URL: "/admin/connections/" + r.ID.String() + "/refresh", Kind: "secondary"},
 				{Label: "Delete", URL: "/admin/connections/" + r.ID.String() + "/delete", Kind: "danger"},
@@ -193,6 +198,12 @@ func (h *Admin) Connections(c fiber.Ctx) error {
 		{Name: "api_key", Label: "API Key / static token", Type: "password"},
 		{Name: "username", Label: "Basic username"},
 		{Name: "password", Label: "Basic password", Type: "password"},
+	}
+	if !h.perm(c).Super {
+		p.CreateURL = ""
+		for i := range p.Rows {
+			p.Rows[i].Actions, p.Rows[i].Links = nil, nil
+		}
 	}
 	return Render(c, 200, admin.Resource(p))
 }

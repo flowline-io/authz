@@ -1,4 +1,4 @@
-// Package notify provides alert and verification notification channels (Webhook / WeCom / Feishu-style JSON / logs).
+// Package notify provides alert and verification notification channels (generic webhook, WeCom robot, Feishu bot, SMTP email, logs).
 package notify
 
 import (

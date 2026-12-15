@@ -92,7 +92,11 @@ func (h *Portal) LoginPage(c fiber.Ctx) error {
 		return c.Redirect().To(h.App.SafeRedirect(c.Query("rd"), "/portal/security"))
 	}
 	p := page(h.App, c, "Log in", "")
-	return Render(c, fiber.StatusOK, portal.Login(viewmodel.LoginData{Page: p, RD: c.Query("rd")}))
+	d := viewmodel.LoginData{Page: p, RD: c.Query("rd"), PasskeyOK: true}
+	for _, e := range h.App.Cfg.ExternalLogin.Providers {
+		d.External = append(d.External, viewmodel.ExternalLoginOption{ID: e.ID, Name: e.DisplayName})
+	}
+	return Render(c, fiber.StatusOK, portal.Login(d))
 }
 
 func (h *Portal) defaultAfterLogin(s *session.SessionState) string {
@@ -114,7 +118,11 @@ func (h *Portal) Login(c fiber.Ctx) error {
 	fail := func(msg string) error {
 		p := page(a, c, "Log in", "")
 		p.Flash = &viewmodel.Flash{Kind: "error", Message: msg}
-		return Render(c, fiber.StatusUnauthorized, portal.Login(viewmodel.LoginData{Page: p, RD: rd, Username: username}))
+		d := viewmodel.LoginData{Page: p, RD: rd, Username: username, PasskeyOK: true}
+		for _, e := range a.Cfg.ExternalLogin.Providers {
+			d.External = append(d.External, viewmodel.ExternalLoginOption{ID: e.ID, Name: e.DisplayName})
+		}
+		return Render(c, fiber.StatusUnauthorized, portal.Login(d))
 	}
 	if locked, err := a.Reg.IsLocked(c.Context(), ip, username); err == nil && locked {
 		h.audit(c, "login_locked", nil, username, 429)
@@ -141,12 +149,19 @@ func (h *Portal) Login(c fiber.Ctx) error {
 	}
 	_ = a.Reg.Success(c.Context(), ip, username)
 
+	return h.completeFirstFactor(c, u, "pwd", remember, rd)
+}
+
+// completeFirstFactor creates the session after a successful first factor (password or external OAuth)
+// and applies the shared post-login redirects, including the staff 2FA step-up.
+func (h *Portal) completeFirstFactor(c fiber.Ctx, u *ent.User, method string, remember bool, rd string) error {
+	a := h.App
 	now := time.Now()
 	st := &session.SessionState{
 		UserID: u.ID.String(), Username: u.Username, Email: u.Email, DisplayName: u.DisplayName,
 		UserScope: string(u.UserScope), Groups: store.GroupSlugs(u),
-		AuthenticationLevel: session.LevelOneFactor, AuthMethods: []string{"pwd"},
-		FirstFactorAt: now, KeepMeLoggedIn: remember, ClientIP: ip, UserAgent: c.Get("User-Agent"),
+		AuthenticationLevel: session.LevelOneFactor, AuthMethods: []string{method},
+		FirstFactorAt: now, KeepMeLoggedIn: remember, ClientIP: h.ip(c), UserAgent: c.Get("User-Agent"),
 	}
 	// Anti session fixation: destroy any existing old session first
 	if old := h.token(c); old != "" {
@@ -157,7 +172,11 @@ func (h *Portal) Login(c fiber.Ctx) error {
 		return err
 	}
 	setCookie(a, c, tok, remember)
-	h.audit(c, "login_1fa", st, u.Username, 200)
+	if method == "pwd" {
+		h.audit(c, "login_1fa", st, u.Username, 200)
+	} else {
+		h.audit(c, "login_1fa_"+strings.ReplaceAll(method, ":", "_"), st, u.Username, 200)
+	}
 
 	hasPasskeys, _ := a.Store.Ent.WebauthnCredential.Query().Where(webauthncredential.UserIDEQ(u.ID)).Exist(c.Context())
 	has2FA := u.MfaEnabled || hasPasskeys
@@ -475,7 +494,7 @@ func (h *Portal) ResetConfirm(c fiber.Ctx) error {
 	if err := a.Store.Ent.User.UpdateOneID(uid).SetPasswordHash(hash).SetMustChangePassword(false).Exec(c.Context()); err != nil {
 		return err
 	}
-	_, _ = a.Sessions.RevokeAll(c.Context(), uid.String())
+	_, _ = a.RevokeAllSessions(c.Context(), uid.String(), "password_reset")
 	return c.Redirect().To("/portal/login?ok=" + queryEscape("Password has been reset; please log in again"))
 }
 

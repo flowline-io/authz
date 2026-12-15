@@ -92,7 +92,7 @@ func Session(a *App, required bool, loginPath string) fiber.Handler {
 					s = nil
 				} else if uerr == nil {
 					if string(u.Status) != "active" {
-						_, _ = a.Sessions.RevokeAll(c.Context(), s.UserID)
+						_, _ = a.RevokeAllSessions(c.Context(), s.UserID, "user_inactive")
 						s = nil
 					} else {
 						// Use current group membership and scope so that revoking a group

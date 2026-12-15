@@ -61,6 +61,29 @@
     } catch (e) { showError("Passkey verification failed: " + e.message); }
   }
 
+  async function passwordless() {
+    try {
+      const btn = document.getElementById("webauthn-passwordless");
+      const rd = btn && btn.getAttribute("data-rd") ? "?rd=" + encodeURIComponent(btn.getAttribute("data-rd")) : "";
+      const opts = await postJSON("/portal/webauthn/passwordless/begin");
+      const pk = opts.publicKey;
+      pk.challenge = b64u.toBytes(pk.challenge);
+      const cred = await navigator.credentials.get({ publicKey: pk });
+      const payload = {
+        id: cred.id, rawId: b64u.fromBytes(cred.rawId), type: cred.type,
+        response: {
+          authenticatorData: b64u.fromBytes(cred.response.authenticatorData),
+          clientDataJSON: b64u.fromBytes(cred.response.clientDataJSON),
+          signature: b64u.fromBytes(cred.response.signature),
+          userHandle: cred.response.userHandle ? b64u.fromBytes(cred.response.userHandle) : null,
+        },
+        clientExtensionResults: cred.getClientExtensionResults(),
+      };
+      const done = await postJSON("/portal/webauthn/passwordless/finish" + rd, payload);
+      window.location.href = done.redirect || "/portal/security";
+    } catch (e) { showError("Passkey sign-in failed: " + e.message); }
+  }
+
   async function register() {
     try {
       const labelEl = document.getElementById("passkey-label");
@@ -88,6 +111,8 @@
   document.addEventListener("DOMContentLoaded", function () {
     const l = document.getElementById("webauthn-login");
     if (l) l.addEventListener("click", login);
+    const pl = document.getElementById("webauthn-passwordless");
+    if (pl) pl.addEventListener("click", passwordless);
     const r = document.getElementById("webauthn-register");
     if (r) r.addEventListener("click", register);
     document.querySelectorAll("[data-copy]").forEach(function (btn) {

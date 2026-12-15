@@ -150,5 +150,45 @@ func (s *WebAuthnService) FinishLogin(u *WebAuthnUser, sd webauthn.SessionData, 
 	return cred, nil
 }
 
+// BeginPasswordless starts a usernameless (discoverable credential) login.
+func (s *WebAuthnService) BeginPasswordless() (*protocol.CredentialAssertion, *webauthn.SessionData, error) {
+	return s.wa.BeginDiscoverableLogin(webauthn.WithUserVerification(protocol.VerificationPreferred))
+}
+
+// FinishPasswordless verifies a discoverable assertion. handler resolves the user from rawID/userHandle.
+// It applies the same SignCount clone checks as FinishLogin.
+func (s *WebAuthnService) FinishPasswordless(sd webauthn.SessionData, body []byte, handler webauthn.DiscoverableUserHandler) (webauthn.User, *webauthn.Credential, error) {
+	parsed, err := protocol.ParseCredentialRequestResponseBytes(body)
+	if err != nil {
+		return nil, nil, err
+	}
+	var prev = map[string]uint32{}
+	wrapped := func(rawID, userHandle []byte) (webauthn.User, error) {
+		u, err := handler(rawID, userHandle)
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range u.WebAuthnCredentials() {
+			prev[string(c.ID)] = c.Authenticator.SignCount
+		}
+		return u, nil
+	}
+	user, cred, err := s.wa.ValidatePasskeyLogin(wrapped, sd, parsed)
+	if err != nil {
+		return user, cred, err
+	}
+	if cred.Authenticator.CloneWarning {
+		return user, cred, ErrCloneDetected
+	}
+	if old, ok := prev[string(cred.ID)]; ok {
+		n := cred.Authenticator.SignCount
+		if (old > 0 || n > 0) && n <= old {
+			cred.Authenticator.CloneWarning = true
+			return user, cred, ErrCloneDetected
+		}
+	}
+	return user, cred, nil
+}
+
 // EncodeCredentialID encodes a credential ID as Base64URL.
 func EncodeCredentialID(b []byte) string { return base64.RawURLEncoding.EncodeToString(b) }

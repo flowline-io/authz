@@ -72,6 +72,12 @@ func New(ctx context.Context, cfg *config.Config, st *store.Store, kr *auth.Keyr
 			Password: cfg.Notify.SMTPPassword, From: cfg.Notify.SMTPFrom, To: cfg.Notify.SMTPTo, TLS: cfg.Notify.SMTPTLS,
 		}))
 	}
+	if cfg.Notify.WeComWebhookURL != "" {
+		targets = append(targets, notify.NewWeCom(cfg.Notify.WeComWebhookURL))
+	}
+	if cfg.Notify.FeishuWebhookURL != "" {
+		targets = append(targets, notify.NewFeishu(cfg.Notify.FeishuWebhookURL, cfg.Notify.FeishuSecret))
+	}
 	a.Notify = notify.NewMulti(nil, targets...)
 
 	refresher := &auth.OAuth2Refresher{Resolve: a.resolveOAuthConfig}

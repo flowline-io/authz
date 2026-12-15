@@ -24,6 +24,8 @@ type Action struct {
 type AdminRow struct {
 	Cells   []string
 	Actions []Action
+	Links   []LinkAction // GET links rendered before the POST actions
+	ID      string       // optional row identifier (used by drag-and-drop reordering)
 }
 
 // ResourcePage is a generic resource admin page: table + create form.
@@ -71,4 +73,20 @@ type AuditFilter struct {
 	Project string
 	Level   string
 	Action  string
+}
+
+// EditPage is a generic admin edit form.
+type EditPage struct {
+	Page
+	Heading string
+	Action  string
+	Back    string
+	Fields  []Field
+	Note    string
+}
+
+// LinkAction is a GET link shown among row actions.
+type LinkAction struct {
+	Label string
+	URL   string
 }

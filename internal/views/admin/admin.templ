@@ -21,8 +21,8 @@ templ Dashboard(d viewmodel.DashboardData) {
 			@components.Table([]viewmodel.Column{{Label: "Slug"}, {Label: "Provider"}, {Label: "Status"}, {Label: "Last error"}}, rowCells(d.FailedConns))
 		</div>
 		<div class="card">
-			<h2>Recent alerts / risk-control blocks</h2>
-			@components.Table([]viewmodel.Column{{Label: "Time"}, {Label: "Type"}, {Label: "Content"}}, rowCells(d.RecentNotices))
+			<h2>Recent authentication risk-control blocks</h2>
+			@components.Table([]viewmodel.Column{{Label: "Time"}, {Label: "Action"}, {Label: "User"}, {Label: "IP"}, {Label: "Status"}, {Label: "Matched rule"}}, rowCells(d.RecentNotices))
 		</div>
 	}
 }
@@ -64,6 +64,8 @@ templ actionButtons(csrf string, actions []viewmodel.Action) {
 		}
 	</div>
 }
+
+func rowIDAttr(id string) string { return id }
 
 func kindClass(k string) string {
 	switch k {
@@ -266,4 +268,26 @@ func rowCells(rows []viewmodel.Row) [][]string {
 		out = append(out, r.Cells)
 	}
 	return out
+}
+
+// Edit renders a generic edit form.
+templ Edit(d viewmodel.EditPage) {
+	@layout.Admin(d.Page) {
+		if d.Note != "" {
+			<div class="alert alert-info">{ d.Note }</div>
+		}
+		<div class="card">
+			<h2>{ d.Heading }</h2>
+			<form method="post" action={ templ.SafeURL(d.Action) }>
+				<input type="hidden" name="_csrf" value={ d.CSRF }/>
+				<div class="grid grid-2">
+					for _, f := range d.Fields {
+						<div>@field(f)</div>
+					}
+				</div>
+				<button class="btn mt" type="submit">Save</button>
+				<a class="btn btn-secondary mt" href={ templ.SafeURL(d.Back) }>Back</a>
+			</form>
+		</div>
+	}
 }

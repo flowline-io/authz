@@ -156,7 +156,7 @@ func (h *OIDC) Revoke(c fiber.Ctx) error {
 func (h *OIDC) Logout(c fiber.Ctx) error {
 	a := h.App
 	if s := sess(c); s != nil {
-		_, _ = a.Sessions.RevokeAll(c.Context(), s.UserID)
+		_, _ = a.RevokeAllSessions(c.Context(), s.UserID, "oidc_logout")
 		a.Audit.Write(storeAudit("oidc", "slo", s))
 	}
 	if tok := c.Cookies(a.Cfg.Session.CookieName); tok != "" {

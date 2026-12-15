@@ -50,6 +50,8 @@ func (h *Admin) Rules(c fiber.Ctx) error {
 		d.Rows = append(d.Rows, viewmodel.AdminRow{
 			Cells: []string{strconv.Itoa(r.Priority), strconv.FormatBool(r.Enabled), r.Description, strings.Join(r.Domains, ", "), strings.Join(r.Resources, ", "),
 				strings.Join(r.Methods, ", "), strings.Join(r.Networks, ", "), strings.Join(r.Subjects, ", "), string(r.Policy)},
+			ID:    r.ID.String(),
+			Links: []viewmodel.LinkAction{{Label: "Edit", URL: "/admin/rules/" + r.ID.String() + "/edit"}},
 			Actions: []viewmodel.Action{
 				{Label: "Move up", URL: "/admin/rules/" + r.ID.String() + "/up", Kind: "secondary"},
 				{Label: "Move down", URL: "/admin/rules/" + r.ID.String() + "/down", Kind: "secondary"},
@@ -238,9 +240,13 @@ func (h *Admin) Webhooks(c fiber.Ctx) error {
 	}
 	p := viewmodel.ResourcePage{Page: page(a, c, "Webhook Events", "webhooks"),
 		Columns: []string{"Time", "Event ID", "Type", "external_account_id", "Project", "Status", "Retries", "Last error"}}
+	perm := h.perm(c)
 	for _, r := range rows {
+		if !perm.global() && !(r.ProjectID != "" && perm.MemberOf[r.ProjectID]) {
+			continue
+		}
 		row := viewmodel.AdminRow{Cells: []string{ft(r.CreatedAt), r.EventID, r.EventType, r.ExternalAccountID, r.ProjectID, string(r.DeliveryStatus), strconv.Itoa(r.RetryCount), r.LastError}}
-		if r.DeliveryStatus == webhookevent.DeliveryStatusDead || r.DeliveryStatus == webhookevent.DeliveryStatusFailed {
+		if (perm.Super || (r.ProjectID != "" && perm.AdminOf[r.ProjectID])) && (r.DeliveryStatus == webhookevent.DeliveryStatusDead || r.DeliveryStatus == webhookevent.DeliveryStatusFailed) {
 			row.Actions = []viewmodel.Action{{Label: "Replay", URL: "/admin/webhooks/" + r.ID.String() + "/replay"}}
 		}
 		p.Rows = append(p.Rows, row)
@@ -283,6 +289,13 @@ func (h *Admin) Audit(c fiber.Ctx) error {
 	}
 	if f.Project != "" {
 		q.Where(auditlog.ProjectIDEQ(f.Project))
+	}
+	if perm := h.perm(c); !perm.global() {
+		var ids []string
+		for id := range perm.MemberOf {
+			ids = append(ids, id)
+		}
+		q.Where(auditlog.ProjectIDIn(ids...))
 	}
 	if f.Level != "" {
 		q.Where(auditlog.AuthLevelEQ(auditlog.AuthLevel(f.Level)))

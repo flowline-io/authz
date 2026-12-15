@@ -1,6 +1,8 @@
 package portal
 
 import (
+	"net/url"
+
 	"authz/internal/views/layout"
 	"authz/internal/views/viewmodel"
 	"strconv"
@@ -24,6 +26,18 @@ templ Login(d viewmodel.LoginData) {
 				<a href="/portal/reset">Forgot password?</a>
 			</div>
 		</form>
+			<div id="webauthn-error" class="alert alert-error mt" style="display:none"></div>
+			<div class="mt">
+				<button id="webauthn-passwordless" class="btn btn-secondary" type="button" data-rd={ d.RD }>Sign in with a Passkey</button>
+			</div>
+			if len(d.External) > 0 {
+				<div class="mt">
+					<p class="muted">Or continue with</p>
+					for _, e := range d.External {
+						<a class="btn btn-secondary" href={ templ.SafeURL(externalLoginURL(e.ID, d.RD)) }>{ e.Name }</a>
+					}
+				</div>
+			}
 	}
 }
 
@@ -251,4 +265,12 @@ templ Security(d viewmodel.SecurityData) {
 
 templ statusOn() {
 	<span class="badge badge-green">Enabled</span>
+}
+
+func externalLoginURL(id, rd string) string {
+	u := "/portal/oauth/" + url.PathEscape(id) + "/start"
+	if rd != "" {
+		u += "?rd=" + url.QueryEscape(rd)
+	}
+	return u
 }

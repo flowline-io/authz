@@ -113,6 +113,9 @@ func (a *App) page(c fiber.Ctx, title, active string) viewmodel.Page {
 	if f := c.Query("ok"); f != "" {
 		p.Flash = &viewmodel.Flash{Kind: "success", Message: f}
 	}
+	if perm, ok := c.Locals(localsAdminPerm).(adminPerm); ok {
+		p.Nav = perm.nav()
+	}
 	return p
 }
 

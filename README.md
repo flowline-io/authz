@@ -29,7 +29,9 @@ go run ./cmd/authz serve -c authz.yaml
 
 For local HTTP development, set `session.cookie_secure` to `false`.
 
-After logging in, visit `/portal/security` to enroll TOTP or a Passkey; `/admin/*` requires a staff identity with completed 2FA.
+After logging in, visit `/portal/security` to enroll TOTP or a Passkey; `/admin/*` requires a staff identity with completed 2FA and an admin role (`super_admins`, `security_auditors`, or a project role such as `project_a_admins`).
+
+The login page also supports passwordless Passkey sign-in and, when configured under `external_login.providers`, external OAuth login as the first factor.
 
 ## Commands
 
@@ -61,4 +63,4 @@ AUTHZ_TEST_PG_DSN=postgres://... AUTHZ_TEST_REDIS_ADDR=127.0.0.1:6379 go test ./
 
 ## Layout
 
-See [AGENTS.md](AGENTS.md) and [docs/](docs/).
+See [AGENTS.md](AGENTS.md) and [docs/](docs/): [architecture](docs/architecture/README.md), [developer guide](docs/developer-guide/README.md), [reference](docs/reference/README.md), [testing](docs/testing/README.md), [user guide](docs/user-guide/README.md).

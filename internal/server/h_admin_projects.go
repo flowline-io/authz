@@ -31,25 +31,36 @@ func (h *Admin) Pools(c fiber.Ctx) error {
 	p := viewmodel.ResourcePage{Page: page(a, c, "Account Pools", "pools"),
 		Columns: []string{"Slug", "Provider", "Policy", "Members", "Enabled"},
 		Note:    "Only equivalent stateless credentials are grouped into a pool; failover follows the idempotency rule."}
+	_, visPools, allVisible := h.visibleTargets(c)
 	for _, pl := range pools {
+		if !allVisible && !visPools[pl.Slug] {
+			continue
+		}
 		ms, _ := a.Store.Ent.ConnectionPoolMember.Query().Where(connectionpoolmember.PoolIDEQ(pl.ID)).All(c.Context())
 		var names []string
 		for _, m := range ms {
 			if cn, err := a.Store.Ent.Connection.Get(c.Context(), m.ConnectionID); err == nil {
-				names = append(names, cn.Slug)
+				names = append(names, cn.Slug+" (w="+strconv.Itoa(m.Weight)+", p="+strconv.Itoa(m.Priority)+")")
 			}
 		}
 		p.Rows = append(p.Rows, viewmodel.AdminRow{
 			Cells:   []string{pl.Slug, pl.ProviderID, string(pl.Strategy), strings.Join(names, ", "), strconv.FormatBool(pl.Enabled)},
+			Links:   []viewmodel.LinkAction{{Label: "Edit", URL: "/admin/pools/" + pl.ID.String() + "/edit"}},
 			Actions: []viewmodel.Action{{Label: "Delete", URL: "/admin/pools/" + pl.ID.String() + "/delete", Kind: "danger"}},
 		})
 	}
 	p.CreateURL = "/admin/pools"
+	if !h.perm(c).Super {
+		p.CreateURL = ""
+		for i := range p.Rows {
+			p.Rows[i].Actions, p.Rows[i].Links = nil, nil
+		}
+	}
 	p.Fields = []viewmodel.Field{
 		{Name: "slug", Label: "Slug", Required: true, Placeholder: "openai-prod-pool"},
 		{Name: "provider_id", Label: "Provider ID", Required: true},
 		{Name: "strategy", Label: "Policy", Type: "select", Options: []string{"round_robin", "failover"}},
-		{Name: "members", Label: "Member connection slugs (comma-separated, in order)"},
+		{Name: "members", Label: "Members (comma-separated: slug, slug:weight or slug:weight:priority; in order)"},
 	}
 	return Render(c, 200, admin.Resource(p))
 }
@@ -62,13 +73,14 @@ func (h *Admin) PoolCreate(c fiber.Ctx) error {
 	if err != nil {
 		return back(c, "/admin/pools", "err", "Save failed: "+err.Error())
 	}
-	for i, slug := range splitList(c.FormValue("members")) {
-		cn, err := a.Store.Ent.Connection.Query().Where(connection.SlugEQ(slug)).Only(c.Context())
-		if err != nil {
-			continue
+	specs := parseMembers(c.FormValue("members"))
+	for _, m := range specs {
+		if _, err := a.Store.Ent.Connection.Query().Where(connection.SlugEQ(m.Slug)).Only(c.Context()); err != nil {
+			_ = a.Store.Ent.ConnectionPool.DeleteOneID(pl.ID).Exec(c.Context())
+			return back(c, "/admin/pools", "err", "Connection not found: "+m.Slug)
 		}
-		_ = a.Store.Ent.ConnectionPoolMember.Create().SetPoolID(pl.ID).SetConnectionID(cn.ID).SetPriority(i).Exec(c.Context())
 	}
+	h.savePoolMembers(c, pl.ID, specs)
 	h.auditOp(c, "pool_create")
 	return back(c, "/admin/pools", "ok", "Created")
 }
@@ -90,25 +102,44 @@ func (h *Admin) Projects(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
+	perm := h.perm(c)
 	p := viewmodel.ResourcePage{Page: page(a, c, "Project Authorization", "projects"),
 		Columns: []string{"Type", "Project", "Target/address", "Method/event", "QPS/status"}}
 	for _, pr := range ps {
-		p.Rows = append(p.Rows, viewmodel.AdminRow{Cells: []string{"Project", pr.ID, pr.Name, "-", strconv.FormatBool(pr.Enabled)},
-			Actions: []viewmodel.Action{{Label: "Rotate project token", URL: "/admin/projects/" + pr.ID + "/rotate-token", Kind: "secondary"}}})
+		if !perm.seesProject(pr.ID) {
+			continue
+		}
+		row := viewmodel.AdminRow{Cells: []string{"Project", pr.ID, pr.Name, "-", strconv.FormatBool(pr.Enabled)}}
+		if perm.Super || perm.AdminOf[pr.ID] {
+			row.Actions = []viewmodel.Action{{Label: "Rotate project token", URL: "/admin/projects/" + pr.ID + "/rotate-token", Kind: "secondary"}}
+		}
+		p.Rows = append(p.Rows, row)
 	}
 	bs, _ := a.Store.Ent.ProjectBinding.Query().All(c.Context())
 	for _, b := range bs {
-		p.Rows = append(p.Rows, viewmodel.AdminRow{Cells: []string{"Outbound binding", b.ProjectID, string(b.TargetType) + ":" + b.TargetID, strings.Join(b.AllowedMethods, ","), strconv.Itoa(b.RateLimitQPS)},
-			Actions: []viewmodel.Action{{Label: "Delete", URL: "/admin/bindings/" + b.ID.String() + "/delete", Kind: "danger"}}})
+		if !perm.seesProject(b.ProjectID) {
+			continue
+		}
+		row := viewmodel.AdminRow{Cells: []string{"Outbound binding", b.ProjectID, string(b.TargetType) + ":" + b.TargetID, strings.Join(b.AllowedMethods, ","), strconv.Itoa(b.RateLimitQPS)}}
+		if perm.Super || perm.AdminOf[b.ProjectID] {
+			row.Actions = []viewmodel.Action{{Label: "Delete", URL: "/admin/bindings/" + b.ID.String() + "/delete", Kind: "danger"}}
+		}
+		p.Rows = append(p.Rows, row)
 	}
 	subs, _ := a.Store.Ent.WebhookSubscription.Query().All(c.Context())
 	for _, s := range subs {
+		if !perm.seesProject(s.ProjectID) {
+			continue
+		}
 		slug := s.ConnectionID.String()
 		if cn, err := a.Store.Ent.Connection.Get(c.Context(), s.ConnectionID); err == nil {
 			slug = cn.Slug
 		}
-		p.Rows = append(p.Rows, viewmodel.AdminRow{Cells: []string{"Webhook subscription", s.ProjectID, slug + " → " + s.ForwardURL, strings.Join(s.EventTypes, ","), strconv.FormatBool(s.Enabled)},
-			Actions: []viewmodel.Action{{Label: "Delete", URL: "/admin/subscriptions/" + s.ID.String() + "/delete", Kind: "danger"}}})
+		row := viewmodel.AdminRow{Cells: []string{"Webhook subscription", s.ProjectID, slug + " → " + s.ForwardURL, strings.Join(s.EventTypes, ","), strconv.FormatBool(s.Enabled)}}
+		if perm.Super || perm.AdminOf[s.ProjectID] {
+			row.Actions = []viewmodel.Action{{Label: "Delete", URL: "/admin/subscriptions/" + s.ID.String() + "/delete", Kind: "danger"}}
+		}
+		p.Rows = append(p.Rows, row)
 	}
 	return Render(c, 200, admin.Projects(p))
 }
@@ -198,10 +229,12 @@ func (h *Admin) Users(c fiber.Ctx) error {
 	for _, u := range us {
 		p.Rows = append(p.Rows, viewmodel.AdminRow{
 			Cells: []string{u.Username, u.Email, string(u.UserScope), string(u.Status), strconv.FormatBool(u.MfaEnabled), strings.Join(store.GroupSlugs(u), ", ")},
+			Links: []viewmodel.LinkAction{{Label: "Edit", URL: "/admin/users/" + u.ID.String() + "/edit"}},
 			Actions: []viewmodel.Action{
 				{Label: "Force logout", URL: "/admin/users/" + u.ID.String() + "/kick", Kind: "secondary"},
 				{Label: "Disable", URL: "/admin/users/" + u.ID.String() + "/disable", Kind: "danger"},
 				{Label: "Enable", URL: "/admin/users/" + u.ID.String() + "/enable", Kind: "secondary"},
+				{Label: "Delete", URL: "/admin/users/" + u.ID.String() + "/delete", Kind: "danger"},
 			},
 		})
 	}
@@ -211,7 +244,12 @@ func (h *Admin) Users(c fiber.Ctx) error {
 		if g.ProjectID != nil {
 			pid = *g.ProjectID
 		}
-		p.Rows = append(p.Rows, viewmodel.AdminRow{Cells: []string{"[Group] " + g.Slug, g.DisplayName, pid, "", "", ""}})
+		grow := viewmodel.AdminRow{Cells: []string{"[Group] " + g.Slug, g.DisplayName, pid, "", "", ""},
+			Links: []viewmodel.LinkAction{{Label: "Edit", URL: "/admin/groups/" + g.ID.String() + "/edit"}}}
+		if g.Slug != "super_admins" && g.Slug != "security_auditors" {
+			grow.Actions = []viewmodel.Action{{Label: "Delete", URL: "/admin/groups/" + g.ID.String() + "/delete", Kind: "danger"}}
+		}
+		p.Rows = append(p.Rows, grow)
 	}
 	p.CreateURL = "/admin/users"
 	p.Fields = []viewmodel.Field{
@@ -268,7 +306,7 @@ func (h *Admin) UserCreate(c fiber.Ctx) error {
 }
 
 func (h *Admin) UserKick(c fiber.Ctx) error {
-	n, _ := h.App.Sessions.RevokeAll(c.Context(), c.Params("id"))
+	n, _ := h.App.RevokeAllSessions(c.Context(), c.Params("id"), "admin_kick")
 	h.auditOp(c, "user_kick")
 	return back(c, "/admin/users", "ok", "Forced logout of "+strconv.Itoa(n)+" sessions")
 }
@@ -277,7 +315,7 @@ func (h *Admin) UserDisable(c fiber.Ctx) error {
 	id, err := uuid.Parse(c.Params("id"))
 	if err == nil {
 		_ = h.App.Store.Ent.User.UpdateOneID(id).SetStatus(entuser.StatusDisabled).Exec(c.Context())
-		_, _ = h.App.Sessions.RevokeAll(c.Context(), id.String()) // all sessions become invalid immediately after disable
+		_, _ = h.App.RevokeAllSessions(c.Context(), id.String(), "admin_disable") // all sessions become invalid immediately after disable
 	}
 	h.auditOp(c, "user_disable")
 	return back(c, "/admin/users", "ok", "Disabled")

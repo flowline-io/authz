@@ -9,7 +9,10 @@ import (
 	"github.com/bytedance/sonic"
 	"github.com/gofiber/fiber/v3"
 
+	"authz/internal/ent"
+	"authz/internal/ent/auditlog"
 	"authz/internal/ent/connection"
+	"authz/internal/ent/project"
 	"authz/internal/ent/provider"
 	"authz/internal/ent/webhookevent"
 	"authz/internal/store"
@@ -98,22 +101,44 @@ func (h *Admin) Dashboard(c fiber.Ctx) error {
 	users, _ := a.Store.Ent.User.Query().Count(ctx)
 	dead, _ := a.Store.Ent.WebhookEvent.Query().Where(webhookevent.DeliveryStatusEQ(webhookevent.DeliveryStatusDead)).Count(ctx)
 	d := viewmodel.DashboardData{Page: page(a, c, "Dashboard", "dashboard")}
+	perm := h.perm(c)
 	d.Stats = []viewmodel.Stat{
 		{Label: "Total connections", Value: strconv.Itoa(total)},
 		{Label: "Active connections", Value: strconv.Itoa(active)},
 		{Label: "Refresh failed", Value: strconv.Itoa(failed)},
 		{Label: "Users", Value: strconv.Itoa(users)},
-		{Label: "Project A requests this hour", Value: strconv.FormatInt(a.Store.Redis.GetStat(ctx, "qps:project_a"), 10)},
-		{Label: "Project B requests this hour", Value: strconv.FormatInt(a.Store.Redis.GetStat(ctx, "qps:project_b"), 10)},
-		{Label: "Project A 429s this hour", Value: strconv.FormatInt(a.Store.Redis.GetStat(ctx, "429:project_a"), 10)},
-		{Label: "Dead-letter webhooks", Value: strconv.Itoa(dead)},
 	}
+	// Per-project request and 429 counters for every project the viewer may see.
+	projects, _ := a.Store.Ent.Project.Query().Order(ent.Asc(project.FieldID)).All(ctx)
+	for _, pr := range projects {
+		if !perm.seesProject(pr.ID) {
+			continue
+		}
+		d.Stats = append(d.Stats,
+			viewmodel.Stat{Label: pr.ID + " requests this hour", Value: strconv.FormatInt(a.Store.Redis.GetStat(ctx, "qps:"+pr.ID), 10)},
+			viewmodel.Stat{Label: pr.ID + " 429s this hour", Value: strconv.FormatInt(a.Store.Redis.GetStat(ctx, "429:"+pr.ID), 10)},
+		)
+	}
+	d.Stats = append(d.Stats, viewmodel.Stat{Label: "Dead-letter webhooks", Value: strconv.Itoa(dead)})
 	rows, _ := a.Store.Ent.Connection.Query().Where(connection.StatusEQ(connection.StatusRefreshFailed)).Limit(20).All(ctx)
 	for _, r := range rows {
 		d.FailedConns = append(d.FailedConns, viewmodel.Row{Cells: []string{r.Slug, r.ProviderID, string(r.Status), r.LastError}})
 	}
-	for _, n := range a.Notify.Recent() {
-		d.RecentNotices = append(d.RecentNotices, viewmodel.Row{Cells: []string{ft(n.Time), n.Type, n.Title}})
+	// Recent risk-control blocks: blocked or challenged authentication requests and failed/locked logins,
+	// taken from the audit log rather than from the notification feed.
+	risks, _ := a.Store.Ent.AuditLog.Query().Where(
+		auditlog.Or(
+			auditlog.And(auditlog.ActionTypeEQ(auditlog.ActionTypeAuth), auditlog.StatusCodeIn(401, 403, 429)),
+			auditlog.And(auditlog.ActionTypeEQ(auditlog.ActionTypeOidc), auditlog.StatusCodeIn(401, 403)),
+			auditlog.ActionHasPrefix("admin_denied"),
+		),
+	).Order(ent.Desc(auditlog.FieldCreatedAt)).Limit(20).All(ctx)
+	for _, r := range risks {
+		who := r.ActorUsername
+		if who == "" {
+			who = "anonymous"
+		}
+		d.RecentNotices = append(d.RecentNotices, viewmodel.Row{Cells: []string{ft(r.CreatedAt), r.Action, who, r.ClientIP, strconv.Itoa(r.StatusCode), r.MatchedRuleID}})
 	}
 	return Render(c, 200, admin.Dashboard(d))
 }

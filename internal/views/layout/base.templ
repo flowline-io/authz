@@ -52,24 +52,48 @@ templ navLink(active, key, href, label string) {
 }
 
 // Nav is the admin sidebar.
-templ Nav(active string) {
+templ Nav(active string, nav map[string]bool) {
 	<nav class="sidebar">
 		<a class="brand" href="/admin/">authz Admin Console</a>
-		@navLink(active, "dashboard", "/admin/", "Dashboard")
+		if showNav(nav, "dashboard") {
+			@navLink(active, "dashboard", "/admin/", "Dashboard")
+		}
 		<div class="group">Integration Proxy</div>
-		@navLink(active, "providers", "/admin/providers", "Provider Templates")
-		@navLink(active, "apps", "/admin/apps", "Apps")
-		@navLink(active, "connections", "/admin/connections", "Connections")
-		@navLink(active, "pools", "/admin/pools", "Account Pools")
-		@navLink(active, "projects", "/admin/projects", "Project Authorization")
-		@navLink(active, "playground", "/admin/playground", "API Playground")
+		if showNav(nav, "providers") {
+			@navLink(active, "providers", "/admin/providers", "Provider Templates")
+		}
+		if showNav(nav, "apps") {
+			@navLink(active, "apps", "/admin/apps", "Apps")
+		}
+		if showNav(nav, "connections") {
+			@navLink(active, "connections", "/admin/connections", "Connections")
+		}
+		if showNav(nav, "pools") {
+			@navLink(active, "pools", "/admin/pools", "Account Pools")
+		}
+		if showNav(nav, "projects") {
+			@navLink(active, "projects", "/admin/projects", "Project Authorization")
+		}
+		if showNav(nav, "playground") {
+			@navLink(active, "playground", "/admin/playground", "API Playground")
+		}
 		<div class="group">Identity and Access</div>
-		@navLink(active, "users", "/admin/users", "Users and Groups")
-		@navLink(active, "rules", "/admin/rules", "Access Control Rules")
-		@navLink(active, "oidc", "/admin/oidc-clients", "OIDC Clients")
+		if showNav(nav, "users") {
+			@navLink(active, "users", "/admin/users", "Users and Groups")
+		}
+		if showNav(nav, "rules") {
+			@navLink(active, "rules", "/admin/rules", "Access Control Rules")
+		}
+		if showNav(nav, "oidc") {
+			@navLink(active, "oidc", "/admin/oidc-clients", "OIDC Clients")
+		}
 		<div class="group">Audit</div>
-		@navLink(active, "webhooks", "/admin/webhooks", "Webhook Events")
-		@navLink(active, "audit", "/admin/audit", "Audit Log")
+		if showNav(nav, "webhooks") {
+			@navLink(active, "webhooks", "/admin/webhooks", "Webhook Events")
+		}
+		if showNav(nav, "audit") {
+			@navLink(active, "audit", "/admin/audit", "Audit Log")
+		}
 	</nav>
 }
 
@@ -80,7 +104,7 @@ templ Admin(p viewmodel.Page) {
 		@head(p)
 		<body hx-headers={ csrfHeader(p.CSRF) }>
 			<div class="layout">
-				@Nav(p.Active)
+				@Nav(p.Active, p.Nav)
 				<main class="main">
 					<div class="flex between mb">
 						<h1>{ p.Title }</h1>
@@ -122,4 +146,11 @@ templ Portal(p viewmodel.Page) {
 			</div>
 		</body>
 	</html>
+}
+
+func showNav(nav map[string]bool, key string) bool {
+	if nav == nil {
+		return true
+	}
+	return nav[key]
 }

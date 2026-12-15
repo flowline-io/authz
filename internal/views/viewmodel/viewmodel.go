@@ -15,6 +15,8 @@ type Page struct {
 	Flash     *Flash
 	Active    string
 	AdminBase string
+	// Nav lists the admin sidebar keys visible to the current user; nil shows all.
+	Nav map[string]bool
 }
 
 type Column struct {
@@ -27,10 +29,18 @@ type Row struct {
 	Cells []string
 }
 
+// ExternalLoginOption is an external identity provider offered on the login page.
+type ExternalLoginOption struct {
+	ID   string
+	Name string
+}
+
 type LoginData struct {
 	Page
-	RD       string
-	Username string
+	RD        string
+	Username  string
+	External  []ExternalLoginOption
+	PasskeyOK bool
 }
 
 type StepUpData struct {
