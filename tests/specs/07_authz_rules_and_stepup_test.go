@@ -8,7 +8,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"appcenter/pkg/iam/authn"
+	"authz/pkg/iam/authn"
 )
 
 var _ = Describe("07 ForwardAuth 策略引擎与 Step-up 升阶", func() {

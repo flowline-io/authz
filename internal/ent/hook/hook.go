@@ -3,7 +3,7 @@
 package hook
 
 import (
-	"appcenter/internal/ent"
+	"authz/internal/ent"
 	"context"
 	"fmt"
 )

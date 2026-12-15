@@ -10,17 +10,17 @@ import (
 
 	"golang.org/x/oauth2"
 
-	"appcenter/internal/store"
-	"appcenter/pkg/auth"
-	"appcenter/pkg/config"
-	"appcenter/pkg/connector"
-	"appcenter/pkg/event"
-	"appcenter/pkg/httpx"
-	"appcenter/pkg/iam/access"
-	"appcenter/pkg/iam/authn"
-	"appcenter/pkg/iam/oidc"
-	"appcenter/pkg/iam/session"
-	"appcenter/pkg/notify"
+	"authz/internal/store"
+	"authz/pkg/auth"
+	"authz/pkg/config"
+	"authz/pkg/connector"
+	"authz/pkg/event"
+	"authz/pkg/httpx"
+	"authz/pkg/iam/access"
+	"authz/pkg/iam/authn"
+	"authz/pkg/iam/oidc"
+	"authz/pkg/iam/session"
+	"authz/pkg/notify"
 )
 
 // App 聚合所有依赖。

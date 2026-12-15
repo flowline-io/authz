@@ -7,7 +7,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"appcenter/pkg/auth"
+	"authz/pkg/auth"
 )
 
 var _ = Describe("02 空 refresh_token 保留", func() {

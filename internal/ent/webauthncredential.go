@@ -3,8 +3,8 @@
 package ent
 
 import (
-	"appcenter/internal/ent/user"
-	"appcenter/internal/ent/webauthncredential"
+	"authz/internal/ent/user"
+	"authz/internal/ent/webauthncredential"
 	"encoding/json"
 	"fmt"
 	"strings"

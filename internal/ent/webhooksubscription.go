@@ -3,7 +3,7 @@
 package ent
 
 import (
-	"appcenter/internal/ent/webhooksubscription"
+	"authz/internal/ent/webhooksubscription"
 	"encoding/json"
 	"fmt"
 	"strings"

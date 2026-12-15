@@ -12,7 +12,7 @@ routes:
             Remote-Name: ""
             Remote-Email: ""
       forward-auth:
-        uri: "http://appcenter.internal:8080/api/authz/forward-auth"
+        uri: "http://authz.internal:8080/api/authz/forward-auth"
         request_headers:
           - Cookie
           - Authorization
@@ -33,4 +33,4 @@ routes:
     upstream:
       type: roundrobin
       nodes:
-        "appcenter.internal:8080": 1
+        "authz.internal:8080": 1

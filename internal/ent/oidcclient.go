@@ -3,7 +3,7 @@
 package ent
 
 import (
-	"appcenter/internal/ent/oidcclient"
+	"authz/internal/ent/oidcclient"
 	"encoding/json"
 	"fmt"
 	"strings"

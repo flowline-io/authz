@@ -3,7 +3,7 @@
 package ent
 
 import (
-	"appcenter/internal/ent/signingkey"
+	"authz/internal/ent/signingkey"
 	"fmt"
 	"strings"
 	"time"

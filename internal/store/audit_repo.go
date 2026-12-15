@@ -5,9 +5,9 @@ import (
 	"sync"
 	"time"
 
-	"appcenter/internal/ent"
-	"appcenter/internal/ent/auditlog"
-	"appcenter/pkg/redact"
+	"authz/internal/ent"
+	"authz/internal/ent/auditlog"
+	"authz/pkg/redact"
 )
 
 func nowFn() time.Time { return time.Now() }

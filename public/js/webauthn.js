@@ -1,4 +1,4 @@
-// AppCenter WebAuthn 原生 JS：navigator.credentials.create/get 的 Base64URL 封装（无构建链）。
+// authz WebAuthn 原生 JS：navigator.credentials.create/get 的 Base64URL 封装（无构建链）。
 (function () {
   const b64u = {
     toBytes(s) {

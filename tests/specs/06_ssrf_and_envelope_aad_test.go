@@ -7,9 +7,9 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"appcenter/pkg/auth"
-	"appcenter/pkg/connector"
-	"appcenter/pkg/httpx"
+	"authz/pkg/auth"
+	"authz/pkg/connector"
+	"authz/pkg/httpx"
 )
 
 var _ = Describe("06 SSRF 与信封 AAD 防篡改", func() {

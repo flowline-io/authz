@@ -1,8 +1,8 @@
 package portal
 
 import (
-	"appcenter/internal/views/layout"
-	"appcenter/internal/views/viewmodel"
+	"authz/internal/views/layout"
+	"authz/internal/views/viewmodel"
 	"strconv"
 	"time"
 )
@@ -10,7 +10,7 @@ import (
 templ Login(d viewmodel.LoginData) {
 	@layout.Auth(d.Page) {
 		<h1>登录</h1>
-		<p class="muted">使用统一账号登录 AppCenter</p>
+		<p class="muted">使用统一账号登录 authz</p>
 		<form method="post" action="/portal/login">
 			<input type="hidden" name="_csrf" value={ d.CSRF }/>
 			<input type="hidden" name="rd" value={ d.RD }/>

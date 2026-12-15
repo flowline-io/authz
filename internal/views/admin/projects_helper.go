@@ -1,6 +1,6 @@
 package admin
 
-import "appcenter/internal/views/viewmodel"
+import "authz/internal/views/viewmodel"
 
 // projectsPage 为项目页补充三个新建表单之外的说明（表单通过独立页面提交）。
 func projectsPage(p viewmodel.ResourcePage) viewmodel.ResourcePage {

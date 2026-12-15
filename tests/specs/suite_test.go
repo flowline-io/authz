@@ -8,14 +8,14 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"appcenter/tests/testutil"
+	"authz/tests/testutil"
 )
 
 var env *testutil.Env
 
 func TestSpecs(t *testing.T) {
 	RegisterFailHandler(Fail)
-	RunSpecs(t, "AppCenter 集成测试套件")
+	RunSpecs(t, "authz 集成测试套件")
 }
 
 var _ = BeforeSuite(func() {

@@ -12,14 +12,14 @@ import (
 )
 
 const (
-	HeaderSignature = "X-AppCenter-Signature"
-	HeaderEventTime = "X-AppCenter-Event-Time"
-	HeaderEventID   = "X-AppCenter-Event-ID"
+	HeaderSignature = "X-Authz-Signature"
+	HeaderEventTime = "X-Authz-Event-Time"
+	HeaderEventID   = "X-Authz-Event-ID"
 )
 
 var (
-	ErrWebhookSignature = errors.New("appcenter sdk: webhook 签名无效")
-	ErrWebhookExpired   = errors.New("appcenter sdk: webhook 时间戳超出 5 分钟窗口")
+	ErrWebhookSignature = errors.New("authz sdk: webhook 签名无效")
+	ErrWebhookExpired   = errors.New("authz sdk: webhook 时间戳超出 5 分钟窗口")
 )
 
 // WebhookTolerance 防重放时间窗口。
@@ -33,7 +33,7 @@ func SignWebhook(secret, timestamp, eventID string, body []byte) string {
 	return "sha256=" + hex.EncodeToString(mac.Sum(nil))
 }
 
-// VerifyWebhook 校验 X-AppCenter-Signature 与 5 分钟时间窗口。
+// VerifyWebhook 校验 X-Authz-Signature 与 5 分钟时间窗口。
 func VerifyWebhook(projectWebhookSecret string, headers http.Header, rawBody []byte) error {
 	return VerifyWebhookAt(projectWebhookSecret, headers, rawBody, time.Now())
 }

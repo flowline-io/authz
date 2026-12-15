@@ -17,8 +17,8 @@ import (
 	"github.com/bytedance/sonic"
 	"resty.dev/v3"
 
-	"appcenter/pkg/auth"
-	"appcenter/pkg/connector"
+	"authz/pkg/auth"
+	"authz/pkg/connector"
 )
 
 // RateLimiter 双层令牌桶（由 internal/store 基于 Redis Lua 实现）。
@@ -177,7 +177,7 @@ func (e *Engine) doOnce(ctx context.Context, req *Request, t *Target, cred auth.
 			r.Header.Add(k, v)
 		}
 	}
-	// 由 AppCenter 注入凭证，覆盖客户端自带的认证头。
+	// 由 authz 注入凭证，覆盖客户端自带的认证头。
 	if t.AuthType != "" {
 		r.Header.Del("Authorization")
 		if t.AuthConfig.InjectHeader != "" {

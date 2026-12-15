@@ -1,13 +1,13 @@
 package layout
 
-import "appcenter/internal/views/viewmodel"
+import "authz/internal/views/viewmodel"
 
 templ head(p viewmodel.Page) {
 	<head>
 		<meta charset="utf-8"/>
 		<meta name="viewport" content="width=device-width, initial-scale=1"/>
 		<meta name="csrf-token" content={ p.CSRF }/>
-		<title>{ p.Title } · AppCenter</title>
+		<title>{ p.Title } · authz</title>
 		<link rel="icon" href="/static/img/logo.svg"/>
 		<link rel="stylesheet" href="/static/css/tailwind.css"/>
 		<script src="/static/js/htmx.min.js" defer></script>
@@ -31,7 +31,7 @@ templ Auth(p viewmodel.Page) {
 				<div class="auth-card">
 					<div class="flex mb">
 						<img src="/static/img/logo.svg" width="32" height="32" alt="logo"/>
-						<span class="brand">AppCenter</span>
+						<span class="brand">authz</span>
 					</div>
 					@flash(p.Flash)
 					{ children... }
@@ -54,7 +54,7 @@ templ navLink(active, key, href, label string) {
 // Nav 管理台侧边栏。
 templ Nav(active string) {
 	<nav class="sidebar">
-		<a class="brand" href="/admin/">AppCenter 管理台</a>
+		<a class="brand" href="/admin/">authz 管理台</a>
 		@navLink(active, "dashboard", "/admin/", "总览大盘")
 		<div class="group">集成代理</div>
 		@navLink(active, "providers", "/admin/providers", "服务模板 Providers")
@@ -108,7 +108,7 @@ templ Portal(p viewmodel.Page) {
 		<body hx-headers={ csrfHeader(p.CSRF) }>
 			<div class="container">
 				<div class="flex between mb">
-					<div class="flex"><img src="/static/img/logo.svg" width="28" height="28" alt="logo"/><span class="brand">AppCenter 安全中心</span></div>
+					<div class="flex"><img src="/static/img/logo.svg" width="28" height="28" alt="logo"/><span class="brand">authz 安全中心</span></div>
 					<div class="flex">
 						<span>{ p.Username }</span>
 						<form method="post" action="/portal/logout">

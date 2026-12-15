@@ -3,7 +3,7 @@
 package ent
 
 import (
-	"appcenter/internal/ent/projectbinding"
+	"authz/internal/ent/projectbinding"
 	"context"
 	"errors"
 	"fmt"

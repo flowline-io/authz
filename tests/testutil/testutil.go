@@ -1,5 +1,5 @@
 // Package testutil 提供 Testcontainers 引导：PostgreSQL + Redis 容器复用与数据清理。
-// 若设置了 APPCENTER_TEST_PG_DSN 与 APPCENTER_TEST_REDIS_ADDR，则直接使用外部实例（便于无 Docker 的调试）。
+// 若设置了 AUTHZ_TEST_PG_DSN 与 AUTHZ_TEST_REDIS_ADDR，则直接使用外部实例（便于无 Docker 的调试）。
 package testutil
 
 import (
@@ -17,10 +17,10 @@ import (
 	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
 	tcredis "github.com/testcontainers/testcontainers-go/modules/redis"
 
-	"appcenter/internal/ent"
-	"appcenter/internal/store"
-	"appcenter/pkg/auth"
-	"appcenter/pkg/config"
+	"authz/internal/ent"
+	"authz/internal/store"
+	"authz/pkg/auth"
+	"authz/pkg/config"
 )
 
 // Env 为一次测试套件共享的环境。
@@ -46,14 +46,14 @@ func Shared(ctx context.Context) (*Env, error) {
 }
 
 func start(ctx context.Context) (*Env, error) {
-	dsn := os.Getenv("APPCENTER_TEST_PG_DSN")
-	redisAddr := os.Getenv("APPCENTER_TEST_REDIS_ADDR")
+	dsn := os.Getenv("AUTHZ_TEST_PG_DSN")
+	redisAddr := os.Getenv("AUTHZ_TEST_REDIS_ADDR")
 	e := &Env{}
 	if dsn == "" {
 		c, err := tcpostgres.Run(ctx, "postgres:16-alpine",
-			tcpostgres.WithDatabase("appcenter"),
-			tcpostgres.WithUsername("appcenter"),
-			tcpostgres.WithPassword("appcenter"),
+			tcpostgres.WithDatabase("authz"),
+			tcpostgres.WithUsername("authz"),
+			tcpostgres.WithPassword("authz"),
 			tcpostgres.BasicWaitStrategies(),
 		)
 		if err != nil {

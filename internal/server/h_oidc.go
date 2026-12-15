@@ -7,10 +7,10 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 
-	"appcenter/internal/views/portal"
-	"appcenter/internal/views/viewmodel"
-	"appcenter/pkg/iam/oidc"
-	"appcenter/pkg/iam/session"
+	"authz/internal/views/portal"
+	"authz/internal/views/viewmodel"
+	"authz/pkg/iam/oidc"
+	"authz/pkg/iam/session"
 )
 
 type OIDC struct{ App *App }

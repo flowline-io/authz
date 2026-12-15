@@ -9,14 +9,14 @@ import (
 	"github.com/bytedance/sonic"
 	"github.com/gofiber/fiber/v3"
 
-	"appcenter/internal/ent/connection"
-	"appcenter/internal/ent/provider"
-	"appcenter/internal/ent/webhookevent"
-	"appcenter/internal/store"
-	"appcenter/internal/views/admin"
-	"appcenter/internal/views/viewmodel"
-	"appcenter/pkg/connector"
-	"appcenter/pkg/iam/session"
+	"authz/internal/ent/connection"
+	"authz/internal/ent/provider"
+	"authz/internal/ent/webhookevent"
+	"authz/internal/store"
+	"authz/internal/views/admin"
+	"authz/internal/views/viewmodel"
+	"authz/pkg/connector"
+	"authz/pkg/iam/session"
 )
 
 type Admin struct {

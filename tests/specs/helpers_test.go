@@ -11,8 +11,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"appcenter/internal/store"
-	"appcenter/pkg/auth"
+	"authz/internal/store"
+	"authz/pkg/auth"
 )
 
 // fakeOAuth 模拟上游 token 端点，统计刷新次数。

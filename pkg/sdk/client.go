@@ -14,7 +14,7 @@ import (
 	"resty.dev/v3"
 )
 
-// Hub 为 AppCenter 客户端。
+// Hub 为 authz 客户端。
 type Hub struct {
 	baseURL      string
 	projectToken string
@@ -28,7 +28,7 @@ func WithTimeout(d time.Duration) Option {
 	return func(h *Hub) { h.client.SetTimeout(d) }
 }
 
-// New 创建 Hub。baseURL 例如 http://appcenter.internal:8080。
+// New 创建 Hub。baseURL 例如 http://authz.internal:8080。
 func New(baseURL, projectToken string, opts ...Option) *Hub {
 	h := &Hub{baseURL: strings.TrimRight(baseURL, "/"), projectToken: projectToken}
 	h.client = resty.New().SetTimeout(60 * time.Second).SetLoggerWarnLevel(false)
@@ -93,7 +93,7 @@ func (r *Response) Decode(v any) error {
 	return sonic.Unmarshal(b, v)
 }
 
-var ErrStatus = errors.New("appcenter sdk: 代理返回错误状态")
+var ErrStatus = errors.New("authz sdk: 代理返回错误状态")
 
 func (t *Target) url(path, query string) string {
 	if !strings.HasPrefix(path, "/") {
@@ -147,7 +147,7 @@ func (t *Target) Do(ctx context.Context, req Request) (*Response, []byte, error)
 	if err != nil {
 		return resp, nil, err
 	}
-	if resp.StatusCode >= 400 && resp.Header.Get("X-AppCenter-Error") != "" {
+	if resp.StatusCode >= 400 && resp.Header.Get("X-Authz-Error") != "" {
 		return resp, b, fmt.Errorf("%w: %d", ErrStatus, resp.StatusCode)
 	}
 	return resp, b, nil

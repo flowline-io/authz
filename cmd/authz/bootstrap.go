@@ -9,16 +9,16 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"appcenter/internal/ent/group"
-	"appcenter/internal/ent/user"
-	"appcenter/pkg/iam/authn"
+	"authz/internal/ent/group"
+	"authz/internal/ent/user"
+	"authz/pkg/iam/authn"
 )
 
 func bootstrapCmd() *cobra.Command {
 	var username, email string
 	c := &cobra.Command{
 		Use:   "bootstrap",
-		Short: "冷启动初始化首位 super_admins 用户（密码来自 APPCENTER_BOOTSTRAP_ADMIN_PASS 或一次性随机生成）",
+		Short: "冷启动初始化首位 super_admins 用户（密码来自 AUTHZ_BOOTSTRAP_ADMIN_PASS 或一次性随机生成）",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := loadCfg(cmd)
 			if err != nil {
@@ -47,7 +47,7 @@ func bootstrapCmd() *cobra.Command {
 			if exists, _ := d.store.Ent.User.Query().Where(user.UsernameEQ(username)).Exist(ctx); exists {
 				return fmt.Errorf("用户 %s 已存在", username)
 			}
-			pw := os.Getenv("APPCENTER_BOOTSTRAP_ADMIN_PASS")
+			pw := os.Getenv("AUTHZ_BOOTSTRAP_ADMIN_PASS")
 			generated := false
 			if pw == "" {
 				pw, err = authn.RandomSecret(18)

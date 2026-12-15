@@ -12,8 +12,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
 
-	"appcenter/internal/ent"
-	"appcenter/pkg/config"
+	"authz/internal/ent"
+	"authz/pkg/config"
 )
 
 // Store 聚合数据库与 Redis。

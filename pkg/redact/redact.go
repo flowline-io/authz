@@ -76,7 +76,7 @@ func Headers(h map[string][]string) map[string][]string {
 	out := make(map[string][]string, len(h))
 	for k, v := range h {
 		lk := strings.ToLower(k)
-		if IsSensitiveKey(lk) || lk == "x-project-token" || lk == "proxy-authorization" || strings.HasPrefix(lk, "x-hub-signature") || strings.HasPrefix(lk, "x-appcenter-signature") {
+		if IsSensitiveKey(lk) || lk == "x-project-token" || lk == "proxy-authorization" || strings.HasPrefix(lk, "x-hub-signature") || strings.HasPrefix(lk, "x-authz-signature") {
 			out[k] = []string{Mask}
 			continue
 		}

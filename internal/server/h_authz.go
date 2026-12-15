@@ -7,11 +7,11 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 
-	entuser "appcenter/internal/ent/user"
-	"appcenter/internal/store"
-	"appcenter/pkg/iam/access"
-	"appcenter/pkg/iam/authn"
-	"appcenter/pkg/iam/session"
+	entuser "authz/internal/ent/user"
+	"authz/internal/store"
+	"authz/pkg/iam/access"
+	"authz/pkg/iam/authn"
+	"authz/pkg/iam/session"
 )
 
 type Authz struct{ App *App }
@@ -114,7 +114,7 @@ func (h *Authz) check(c fiber.Ctx) error {
 			c.Set("Remote-Email", s.Email)
 			c.Set("Remote-Auth-Level", s.AuthenticationLevel.String())
 		}
-		c.Set("X-AppCenter-Rule", res.RuleID)
+		c.Set("X-Authz-Rule", res.RuleID)
 		return c.SendStatus(200)
 	case access.DecisionUnauthenticated:
 		c.Set("Location", loginURL+"/portal/login?rd="+url.QueryEscape(rawURL))

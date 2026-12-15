@@ -11,10 +11,10 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 
-	"appcenter/internal/ent/project"
-	"appcenter/internal/store"
-	"appcenter/pkg/iam/authn"
-	"appcenter/pkg/iam/session"
+	"authz/internal/ent/project"
+	"authz/internal/store"
+	"authz/pkg/iam/authn"
+	"authz/pkg/iam/session"
 )
 
 const (
@@ -24,7 +24,7 @@ const (
 	LocalsProject   = "ac.project"
 	LocalsClientIP  = "ac.client_ip"
 	LocalsAnonCSRF  = "ac.anon_csrf"
-	anonCSRFCookie  = "appcenter_csrf"
+	anonCSRFCookie  = "authz_csrf"
 )
 
 var trustedHeaders = []string{"Remote-User", "Remote-Groups", "Remote-Name", "Remote-Email"}

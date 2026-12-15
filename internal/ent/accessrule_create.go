@@ -3,7 +3,7 @@
 package ent
 
 import (
-	"appcenter/internal/ent/accessrule"
+	"authz/internal/ent/accessrule"
 	"context"
 	"errors"
 	"fmt"

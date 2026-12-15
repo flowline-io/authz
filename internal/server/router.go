@@ -7,7 +7,7 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/recover"
 
-	"appcenter/public"
+	"authz/public"
 )
 
 // NewFiber 创建 Fiber v3 应用并挂载路由。
@@ -17,7 +17,7 @@ func NewFiber(a *App) *fiber.App {
 		limit = 64
 	}
 	f := fiber.New(fiber.Config{
-		AppName:      "AppCenter",
+		AppName:      "authz",
 		BodyLimit:    limit * 1024 * 1024,
 		ReadTimeout:  60 * time.Second,
 		WriteTimeout: 0, // 允许流式响应

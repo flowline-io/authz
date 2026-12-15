@@ -7,17 +7,17 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 
-	"appcenter/internal/ent/connection"
-	"appcenter/internal/ent/connectionpool"
-	"appcenter/internal/ent/connectionpoolmember"
-	"appcenter/internal/ent/group"
-	"appcenter/internal/ent/project"
-	"appcenter/internal/ent/projectbinding"
-	entuser "appcenter/internal/ent/user"
-	"appcenter/internal/store"
-	"appcenter/internal/views/admin"
-	"appcenter/internal/views/viewmodel"
-	"appcenter/pkg/iam/authn"
+	"authz/internal/ent/connection"
+	"authz/internal/ent/connectionpool"
+	"authz/internal/ent/connectionpoolmember"
+	"authz/internal/ent/group"
+	"authz/internal/ent/project"
+	"authz/internal/ent/projectbinding"
+	entuser "authz/internal/ent/user"
+	"authz/internal/store"
+	"authz/internal/views/admin"
+	"authz/internal/views/viewmodel"
+	"authz/pkg/iam/authn"
 )
 
 // ---------- Pools ----------

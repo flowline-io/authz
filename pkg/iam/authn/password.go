@@ -63,7 +63,7 @@ func VerifyPassword(password, encoded string) (bool, error) {
 	return subtle.ConstantTimeCompare(got, want) == 1, nil
 }
 
-var dummyHash, _ = HashPassword("appcenter-dummy-password-for-timing")
+var dummyHash, _ = HashPassword("authz-dummy-password-for-timing")
 
 // DummyVerify 用户不存在时执行等效 Argon2id 耗时，防止账号枚举。
 func DummyVerify(password string) {

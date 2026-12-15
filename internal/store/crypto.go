@@ -3,7 +3,7 @@ package store
 import (
 	"github.com/bytedance/sonic"
 
-	"appcenter/pkg/auth"
+	"authz/pkg/auth"
 )
 
 // Cipher 封装信封加密，按行 ID 绑定 AAD。

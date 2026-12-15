@@ -11,7 +11,7 @@ linters:
           files:
             - "**/pkg/**/*.go"
           deny:
-            - pkg: "appcenter/internal"
+            - pkg: "authz/internal"
               desc: "pkg/* 严禁反向导入 internal/*，请通过接口倒置由 internal/store 实现"
             - pkg: "entgo.io/ent"
               desc: "ent 生成代码仅限 internal/store 与 internal/ent 使用，禁止侵入 pkg/*"
@@ -19,7 +19,7 @@ linters:
           files:
             - "**/pkg/sdk/**/*.go"
           deny:
-            - pkg: "appcenter/"
+            - pkg: "authz/"
               desc: "pkg/sdk 必须物理独立，严禁引用主仓任何包"
             - pkg: "golang-jwt/jwt"
               desc: "pkg/sdk 禁止引入 JWT 三方库"

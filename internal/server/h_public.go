@@ -13,15 +13,15 @@ import (
 	"github.com/google/uuid"
 	"golang.org/x/oauth2"
 
-	"appcenter/internal/ent"
-	"appcenter/internal/ent/app"
-	"appcenter/internal/ent/connection"
-	"appcenter/internal/ent/webhookevent"
-	"appcenter/internal/store"
-	"appcenter/pkg/auth"
-	"appcenter/pkg/connector"
-	"appcenter/pkg/event"
-	"appcenter/pkg/webhook"
+	"authz/internal/ent"
+	"authz/internal/ent/app"
+	"authz/internal/ent/connection"
+	"authz/internal/ent/webhookevent"
+	"authz/internal/store"
+	"authz/pkg/auth"
+	"authz/pkg/connector"
+	"authz/pkg/event"
+	"authz/pkg/webhook"
 )
 
 type Public struct{ App *App }

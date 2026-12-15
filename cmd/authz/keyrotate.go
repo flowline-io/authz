@@ -6,8 +6,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"appcenter/internal/store"
-	"appcenter/pkg/auth"
+	"authz/internal/store"
+	"authz/pkg/auth"
 )
 
 func keyrotateCmd() *cobra.Command {

@@ -3,8 +3,8 @@
 package ent
 
 import (
-	"appcenter/internal/ent/predicate"
-	"appcenter/internal/ent/webhookevent"
+	"authz/internal/ent/predicate"
+	"authz/internal/ent/webhookevent"
 	"context"
 
 	"entgo.io/ent/dialect/sql"

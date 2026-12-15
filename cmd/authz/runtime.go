@@ -3,11 +3,11 @@ package main
 import (
 	"context"
 
-	"appcenter/internal/server"
-	"appcenter/internal/store"
-	"appcenter/pkg/auth"
-	"appcenter/pkg/config"
-	"appcenter/pkg/flog"
+	"authz/internal/server"
+	"authz/internal/store"
+	"authz/pkg/auth"
+	"authz/pkg/config"
+	"authz/pkg/flog"
 )
 
 type runtimeDeps struct {

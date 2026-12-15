@@ -10,9 +10,9 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 
-	"appcenter/internal/store"
-	"appcenter/internal/views/viewmodel"
-	"appcenter/pkg/iam/session"
+	"authz/internal/store"
+	"authz/internal/views/viewmodel"
+	"authz/pkg/iam/session"
 )
 
 func mustUUIDHelper(s string) uuid.UUID {
@@ -73,7 +73,7 @@ func clientIP(c fiber.Ctx) string {
 
 func (a *App) cookieName() string {
 	if a.Cfg.Session.CookieName == "" {
-		return "appcenter_session"
+		return "authz_session"
 	}
 	return a.Cfg.Session.CookieName
 }

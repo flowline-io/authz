@@ -8,7 +8,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	sdk "appcenter/pkg/sdk"
+	sdk "authz/pkg/sdk"
 )
 
 var _ = Describe("08 可信头防伪造与 Open Redirect", func() {

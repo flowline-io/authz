@@ -10,9 +10,9 @@ import "github.com/a-h/templ"
 import templruntime "github.com/a-h/templ/runtime"
 
 import (
-	"appcenter/internal/views/components"
-	"appcenter/internal/views/layout"
-	"appcenter/internal/views/viewmodel"
+	"authz/internal/views/components"
+	"authz/internal/views/layout"
+	"authz/internal/views/viewmodel"
 )
 
 func Dashboard(d viewmodel.DashboardData) templ.Component {

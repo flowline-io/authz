@@ -10,7 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"appcenter/pkg/iam/session"
+	"authz/pkg/iam/session"
 )
 
 type Policy string

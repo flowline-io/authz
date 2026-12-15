@@ -19,7 +19,7 @@ var (
 	ErrInvalidKey     = errors.New("auth: KEK 必须为 32 字节")
 	ErrDecrypt        = errors.New("auth: 解密失败（密钥错误、密文或 AAD 被篡改/跨行移植）")
 	ErrUnknownVersion = errors.New("auth: 未知的 key_version")
-	ErrNoKEK          = errors.New("auth: 未配置 KEK（APPCENTER_KEK 或 security.kek_file）")
+	ErrNoKEK          = errors.New("auth: 未配置 KEK（AUTHZ_KEK 或 security.kek_file）")
 )
 
 // AAD 生成绑定行与密钥版本的附加认证数据：id + ":" + key_version。
@@ -92,9 +92,9 @@ func ParseKEK(s string) ([]byte, error) {
 	return nil, ErrInvalidKey
 }
 
-// LoadKEK 从环境变量 APPCENTER_KEK 或只读文件加载 KEK。
+// LoadKEK 从环境变量 AUTHZ_KEK 或只读文件加载 KEK。
 func LoadKEK(file string) ([]byte, error) {
-	if v := os.Getenv("APPCENTER_KEK"); v != "" {
+	if v := os.Getenv("AUTHZ_KEK"); v != "" {
 		return ParseKEK(v)
 	}
 	if file != "" {

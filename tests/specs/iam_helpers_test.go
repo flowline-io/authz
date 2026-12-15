@@ -12,9 +12,9 @@ import (
 	"github.com/google/uuid"
 	. "github.com/onsi/gomega"
 
-	"appcenter/internal/ent/group"
-	"appcenter/internal/server"
-	"appcenter/pkg/iam/authn"
+	"authz/internal/ent/group"
+	"authz/internal/server"
+	"authz/pkg/iam/authn"
 )
 
 type testUser struct {

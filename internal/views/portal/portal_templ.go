@@ -10,8 +10,8 @@ import "github.com/a-h/templ"
 import templruntime "github.com/a-h/templ/runtime"
 
 import (
-	"appcenter/internal/views/layout"
-	"appcenter/internal/views/viewmodel"
+	"authz/internal/views/layout"
+	"authz/internal/views/viewmodel"
 	"strconv"
 	"time"
 )
@@ -45,7 +45,7 @@ func Login(d viewmodel.LoginData) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<h1>登录</h1><p class=\"muted\">使用统一账号登录 AppCenter</p><form method=\"post\" action=\"/portal/login\"><input type=\"hidden\" name=\"_csrf\" value=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<h1>登录</h1><p class=\"muted\">使用统一账号登录 authz</p><form method=\"post\" action=\"/portal/login\"><input type=\"hidden\" name=\"_csrf\" value=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

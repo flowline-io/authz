@@ -3,7 +3,7 @@
 package ent
 
 import (
-	"appcenter/internal/ent/group"
+	"authz/internal/ent/group"
 	"fmt"
 	"strings"
 	"time"

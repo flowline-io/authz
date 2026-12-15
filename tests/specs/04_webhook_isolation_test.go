@@ -13,10 +13,10 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"appcenter/internal/server"
-	"appcenter/internal/store"
-	"appcenter/pkg/auth"
-	"appcenter/pkg/config"
+	"authz/internal/server"
+	"authz/internal/store"
+	"authz/pkg/auth"
+	"authz/pkg/config"
 )
 
 type capture struct {

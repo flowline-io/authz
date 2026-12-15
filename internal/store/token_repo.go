@@ -6,9 +6,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"appcenter/internal/ent"
-	"appcenter/internal/ent/connection"
-	"appcenter/pkg/auth"
+	"authz/internal/ent"
+	"authz/internal/ent/connection"
+	"authz/pkg/auth"
 )
 
 // TokenRepo 实现 pkg/auth.TokenRepository。

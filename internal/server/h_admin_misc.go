@@ -3,7 +3,7 @@ package server
 import (
 	"github.com/gofiber/fiber/v3"
 
-	"appcenter/internal/ent/provider"
+	"authz/internal/ent/provider"
 )
 
 func (h *Admin) ProviderDelete(c fiber.Ctx) error {

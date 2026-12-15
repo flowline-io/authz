@@ -10,14 +10,14 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 
-	"appcenter/internal/ent/app"
-	"appcenter/internal/ent/connection"
-	"appcenter/internal/store"
-	"appcenter/internal/views/admin"
-	"appcenter/internal/views/viewmodel"
-	"appcenter/pkg/auth"
-	"appcenter/pkg/connector"
-	"appcenter/pkg/iam/authn"
+	"authz/internal/ent/app"
+	"authz/internal/ent/connection"
+	"authz/internal/store"
+	"authz/internal/views/admin"
+	"authz/internal/views/viewmodel"
+	"authz/pkg/auth"
+	"authz/pkg/connector"
+	"authz/pkg/iam/authn"
 )
 
 var _ = authn.HashTokenSHA256

@@ -3,7 +3,7 @@
 package ent
 
 import (
-	"appcenter/internal/ent/connection"
+	"authz/internal/ent/connection"
 	"context"
 	"errors"
 	"fmt"

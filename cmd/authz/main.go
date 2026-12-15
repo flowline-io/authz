@@ -7,11 +7,11 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
-	"appcenter/pkg/config"
+	"authz/pkg/config"
 )
 
 func main() {
-	root := &cobra.Command{Use: "appcenter", Short: "AppCenter 统一集成代理与身份认证平台"}
+	root := &cobra.Command{Use: "authz", Short: "authz 统一集成代理与身份认证平台"}
 	config.Flags(root.PersistentFlags())
 	root.AddCommand(serveCmd(), migrateCmd(), bootstrapCmd(), keyrotateCmd(), versionCmd())
 	if err := root.Execute(); err != nil {

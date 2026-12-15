@@ -16,9 +16,9 @@ import (
 )
 
 const (
-	HeaderSignature = "X-AppCenter-Signature"
-	HeaderEventTime = "X-AppCenter-Event-Time"
-	HeaderEventID   = "X-AppCenter-Event-ID"
+	HeaderSignature = "X-Authz-Signature"
+	HeaderEventTime = "X-Authz-Event-Time"
+	HeaderEventID   = "X-Authz-Event-ID"
 	MaxSkew         = 5 * time.Minute
 )
 

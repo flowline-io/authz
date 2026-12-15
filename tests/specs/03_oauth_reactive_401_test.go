@@ -10,9 +10,9 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"appcenter/internal/ent/provider"
-	"appcenter/pkg/auth"
-	"appcenter/pkg/httpx"
+	"authz/internal/ent/provider"
+	"authz/pkg/auth"
+	"authz/pkg/httpx"
 )
 
 var _ = Describe("03 401 被动强制刷新", func() {

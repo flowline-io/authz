@@ -11,7 +11,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"appcenter/pkg/httpx"
+	"authz/pkg/httpx"
 )
 
 type noCooldown struct{}

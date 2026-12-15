@@ -3,8 +3,8 @@
 package ent
 
 import (
-	"appcenter/internal/ent/group"
-	"appcenter/internal/ent/user"
+	"authz/internal/ent/group"
+	"authz/internal/ent/user"
 	"context"
 	"errors"
 	"fmt"

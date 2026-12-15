@@ -3,8 +3,8 @@
 package ent
 
 import (
-	"appcenter/internal/ent/auditlog"
-	"appcenter/internal/ent/predicate"
+	"authz/internal/ent/auditlog"
+	"authz/internal/ent/predicate"
 	"context"
 	"errors"
 	"fmt"

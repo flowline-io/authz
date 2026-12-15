@@ -5,7 +5,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"appcenter/version"
+	"authz/version"
 )
 
 func versionCmd() *cobra.Command {
@@ -13,7 +13,7 @@ func versionCmd() *cobra.Command {
 		Use:   "version",
 		Short: "显示版本信息",
 		Run: func(cmd *cobra.Command, args []string) {
-			fmt.Printf("appcenter %s (commit %s, built %s, %s)\n", version.Version, version.GitCommit, version.BuildTime, version.GoVersion())
+			fmt.Printf("authz %s (commit %s, built %s, %s)\n", version.Version, version.GitCommit, version.BuildTime, version.GoVersion())
 		},
 	}
 }

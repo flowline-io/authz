@@ -2,7 +2,7 @@
 
 package runtime
 
-// The schema-stitching logic is generated in appcenter/internal/ent/runtime.go
+// The schema-stitching logic is generated in authz/internal/ent/runtime.go
 
 const (
 	Version = "v0.14.6+dirty" // Version of ent codegen.

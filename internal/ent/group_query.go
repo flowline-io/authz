@@ -3,9 +3,9 @@
 package ent
 
 import (
-	"appcenter/internal/ent/group"
-	"appcenter/internal/ent/predicate"
-	"appcenter/internal/ent/user"
+	"authz/internal/ent/group"
+	"authz/internal/ent/predicate"
+	"authz/internal/ent/user"
 	"context"
 	"database/sql/driver"
 	"fmt"

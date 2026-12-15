@@ -9,7 +9,7 @@ package layout
 import "github.com/a-h/templ"
 import templruntime "github.com/a-h/templ/runtime"
 
-import "appcenter/internal/views/viewmodel"
+import "authz/internal/views/viewmodel"
 
 func head(p viewmodel.Page) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
@@ -54,7 +54,7 @@ func head(p viewmodel.Page) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, " · AppCenter</title><link rel=\"icon\" href=\"/static/img/logo.svg\"><link rel=\"stylesheet\" href=\"/static/css/tailwind.css\"><script src=\"/static/js/htmx.min.js\" defer></script><script src=\"/static/js/webauthn.js\" defer></script></head>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, " · authz</title><link rel=\"icon\" href=\"/static/img/logo.svg\"><link rel=\"stylesheet\" href=\"/static/css/tailwind.css\"><script src=\"/static/js/htmx.min.js\" defer></script><script src=\"/static/js/webauthn.js\" defer></script></head>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -178,7 +178,7 @@ func Auth(p viewmodel.Page) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "\"><div class=\"auth-wrap\"><div class=\"auth-card\"><div class=\"flex mb\"><img src=\"/static/img/logo.svg\" width=\"32\" height=\"32\" alt=\"logo\"> <span class=\"brand\">AppCenter</span></div>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "\"><div class=\"auth-wrap\"><div class=\"auth-card\"><div class=\"flex mb\"><img src=\"/static/img/logo.svg\" width=\"32\" height=\"32\" alt=\"logo\"> <span class=\"brand\">authz</span></div>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -281,7 +281,7 @@ func Nav(active string) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "<nav class=\"sidebar\"><a class=\"brand\" href=\"/admin/\">AppCenter 管理台</a>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "<nav class=\"sidebar\"><a class=\"brand\" href=\"/admin/\">authz 管理台</a>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -500,7 +500,7 @@ func Portal(p viewmodel.Page) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "\"><div class=\"container\"><div class=\"flex between mb\"><div class=\"flex\"><img src=\"/static/img/logo.svg\" width=\"28\" height=\"28\" alt=\"logo\"><span class=\"brand\">AppCenter 安全中心</span></div><div class=\"flex\"><span>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "\"><div class=\"container\"><div class=\"flex between mb\"><div class=\"flex\"><img src=\"/static/img/logo.svg\" width=\"28\" height=\"28\" alt=\"logo\"><span class=\"brand\">authz 安全中心</span></div><div class=\"flex\"><span>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

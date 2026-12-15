@@ -3,7 +3,7 @@
 package ent
 
 import (
-	"appcenter/internal/ent/auditlog"
+	"authz/internal/ent/auditlog"
 	"encoding/json"
 	"fmt"
 	"strings"

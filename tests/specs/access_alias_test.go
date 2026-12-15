@@ -1,5 +1,5 @@
 package specs
 
-import "appcenter/internal/ent/accessrule"
+import "authz/internal/ent/accessrule"
 
 func accessPolicy(p string) accessrule.Policy { return accessrule.Policy(p) }

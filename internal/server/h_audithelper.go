@@ -1,8 +1,8 @@
 package server
 
 import (
-	"appcenter/internal/store"
-	"appcenter/pkg/iam/session"
+	"authz/internal/store"
+	"authz/pkg/iam/session"
 )
 
 func storeAudit(kind, action string, s *session.SessionState) store.AuditEntry {

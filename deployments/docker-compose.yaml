@@ -2,13 +2,13 @@ services:
   postgres:
     image: postgres:16-alpine
     environment:
-      POSTGRES_USER: appcenter
-      POSTGRES_PASSWORD: appcenter
-      POSTGRES_DB: appcenter
+      POSTGRES_USER: authz
+      POSTGRES_PASSWORD: authz
+      POSTGRES_DB: authz
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U appcenter"]
+      test: ["CMD-SHELL", "pg_isready -U authz"]
       interval: 5s
       retries: 10
 
@@ -19,7 +19,7 @@ services:
       interval: 5s
       retries: 10
 
-  appcenter:
+  authz:
     build:
       context: ..
       dockerfile: deployments/Dockerfile
@@ -29,18 +29,18 @@ services:
       redis:
         condition: service_healthy
     environment:
-      APPCENTER_DATABASE_DSN: "postgres://appcenter:appcenter@postgres:5432/appcenter?sslmode=disable"
-      APPCENTER_REDIS_ADDR: "redis:6379"
+      AUTHZ_DATABASE_DSN: "postgres://authz:authz@postgres:5432/authz?sslmode=disable"
+      AUTHZ_REDIS_ADDR: "redis:6379"
       # KEK 通过环境变量注入（示例值仅供本地开发，生产请使用 Secret）
-      APPCENTER_KEK: "${APPCENTER_KEK:?请设置 APPCENTER_KEK}"
-      APPCENTER_BOOTSTRAP_ADMIN_PASS: "${APPCENTER_BOOTSTRAP_ADMIN_PASS:-}"
+      AUTHZ_KEK: "${AUTHZ_KEK:?请设置 AUTHZ_KEK}"
+      AUTHZ_BOOTSTRAP_ADMIN_PASS: "${AUTHZ_BOOTSTRAP_ADMIN_PASS:-}"
     expose:
       - "8080"
 
   nginx:
     image: nginx:1.27-alpine
     depends_on:
-      - appcenter
+      - authz
     ports:
       - "80:80"
     volumes:

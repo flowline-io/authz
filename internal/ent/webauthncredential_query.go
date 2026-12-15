@@ -3,9 +3,9 @@
 package ent
 
 import (
-	"appcenter/internal/ent/predicate"
-	"appcenter/internal/ent/user"
-	"appcenter/internal/ent/webauthncredential"
+	"authz/internal/ent/predicate"
+	"authz/internal/ent/user"
+	"authz/internal/ent/webauthncredential"
 	"context"
 	"fmt"
 	"math"

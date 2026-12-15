@@ -1,7 +1,7 @@
 version: '3'
 
 vars:
-  BIN: bin/appcenter
+  BIN: bin/authz
 
 tasks:
   gen:
@@ -44,27 +44,27 @@ tasks:
       CGO_ENABLED: '0'
     cmds:
       - task: gen
-      - go build -trimpath -ldflags="-s -w" -o {{.BIN}} ./cmd/appcenter
+      - go build -trimpath -ldflags="-s -w" -o {{.BIN}} ./cmd/authz
 
   build:nobuild-gen:
     desc: 跳过代码生成直接编译（生成代码已提交时使用）
     env:
       CGO_ENABLED: '0'
     cmds:
-      - go build -trimpath -ldflags="-s -w" -o {{.BIN}} ./cmd/appcenter
+      - go build -trimpath -ldflags="-s -w" -o {{.BIN}} ./cmd/authz
 
   keyrotate:
     desc: 信封加密重加密与 OIDC 签名密钥轮换
     cmds:
-      - go run ./cmd/appcenter keyrotate {{.CLI_ARGS}}
+      - go run ./cmd/authz keyrotate {{.CLI_ARGS}}
 
   migrate:
     desc: 执行数据库迁移
     cmds:
-      - go run ./cmd/appcenter migrate
+      - go run ./cmd/authz migrate
 
   kek:generate:
     desc: 生成一个 base64 编码的 32 字节 KEK（请妥善保存，勿提交）
     cmds:
-      - go run ./cmd/appcenter version >/dev/null
-      - echo "请使用 openssl rand -base64 32 生成并设置为 APPCENTER_KEK"
+      - go run ./cmd/authz version >/dev/null
+      - echo "请使用 openssl rand -base64 32 生成并设置为 AUTHZ_KEK"

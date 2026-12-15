@@ -3,7 +3,7 @@
 package ent
 
 import (
-	"appcenter/internal/ent/provider"
+	"authz/internal/ent/provider"
 	"encoding/json"
 	"fmt"
 	"strings"

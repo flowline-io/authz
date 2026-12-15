@@ -3,8 +3,8 @@
 package ent
 
 import (
-	"appcenter/internal/ent/accessrule"
-	"appcenter/internal/ent/predicate"
+	"authz/internal/ent/accessrule"
+	"authz/internal/ent/predicate"
 	"context"
 	"errors"
 	"fmt"

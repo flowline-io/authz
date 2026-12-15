@@ -1,4 +1,4 @@
-module appcenter/pkg/sdk
+module authz/pkg/sdk
 
 go 1.27.4
 

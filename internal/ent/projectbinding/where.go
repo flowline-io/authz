@@ -3,7 +3,7 @@
 package projectbinding
 
 import (
-	"appcenter/internal/ent/predicate"
+	"authz/internal/ent/predicate"
 	"time"
 
 	"entgo.io/ent/dialect/sql"

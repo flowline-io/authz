@@ -5,11 +5,11 @@ package enttest
 import (
 	"context"
 
-	"appcenter/internal/ent"
+	"authz/internal/ent"
 	// required by schema hooks.
-	_ "appcenter/internal/ent/runtime"
+	_ "authz/internal/ent/runtime"
 
-	"appcenter/internal/ent/migrate"
+	"authz/internal/ent/migrate"
 
 	"entgo.io/ent/dialect/sql/schema"
 )

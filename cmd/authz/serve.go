@@ -8,8 +8,8 @@ import (
 	"github.com/spf13/cobra"
 	"go.uber.org/fx"
 
-	"appcenter/internal/server"
-	"appcenter/pkg/flog"
+	"authz/internal/server"
+	"authz/pkg/flog"
 )
 
 func serveCmd() *cobra.Command {

@@ -7,8 +7,8 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"appcenter/internal/ent/webauthncredential"
-	"appcenter/pkg/iam/authn"
+	"authz/internal/ent/webauthncredential"
+	"authz/pkg/iam/authn"
 )
 
 var _ = Describe("09 WebAuthn SignCount 防克隆与 TOTP 防重放", func() {
@@ -48,7 +48,7 @@ var _ = Describe("09 WebAuthn SignCount 防克隆与 TOTP 防重放", func() {
 
 	It("硬件 Key SignCount 回退触发告警并拒绝认证", func() {
 		ctx := context.Background()
-		svc, err := authn.NewWebAuthnService("localhost", "AppCenter", []string{"http://localhost:8080"})
+		svc, err := authn.NewWebAuthnService("localhost", "authz", []string{"http://localhost:8080"})
 		Expect(err).NotTo(HaveOccurred())
 		u := createUser(ctx, "dave", "staff")
 		// 预置一个 sign_count=5 的凭证；校验逻辑在 FinishLogin 中对比存储值。

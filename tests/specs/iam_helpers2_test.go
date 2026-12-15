@@ -4,7 +4,7 @@ import (
 	"context"
 	"regexp"
 
-	"appcenter/internal/store"
+	"authz/internal/store"
 )
 
 func regexpMustCompile(s string) *regexp.Regexp { return regexp.MustCompile(s) }

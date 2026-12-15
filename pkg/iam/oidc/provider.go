@@ -13,7 +13,7 @@ import (
 
 	"github.com/bytedance/sonic"
 
-	"appcenter/pkg/iam/session"
+	"authz/pkg/iam/session"
 )
 
 // Client OIDC 客户端视图。

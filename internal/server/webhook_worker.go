@@ -12,15 +12,15 @@ import (
 	"github.com/bytedance/sonic"
 	"github.com/google/uuid"
 
-	"appcenter/internal/ent/webhookevent"
-	"appcenter/internal/store"
-	"appcenter/pkg/event"
-	"appcenter/pkg/webhook"
+	"authz/internal/ent/webhookevent"
+	"authz/internal/store"
+	"authz/pkg/event"
+	"authz/pkg/webhook"
 )
 
 // RunWebhookWorker 消费 webhook.inbound，仅向订阅该 connection 的项目投递；失败重试后入 DLQ。
 func (a *App) RunWebhookWorker(ctx context.Context) error {
-	msgs, err := a.Bus.Subscribe(ctx, "appcenter-webhook", "worker-1", event.TopicWebhookInbound)
+	msgs, err := a.Bus.Subscribe(ctx, "authz-webhook", "worker-1", event.TopicWebhookInbound)
 	if err != nil {
 		return err
 	}
@@ -100,7 +100,7 @@ func (a *App) deliver(ctx context.Context, client *http.Client, in webhook.Inbou
 		for k, vs := range webhook.SignHeaders(secret, in.EventID, in.Payload, time.Now()) {
 			req.Header[k] = vs
 		}
-		req.Header.Set("X-AppCenter-Connection-ID", in.ConnectionID)
+		req.Header.Set("X-Authz-Connection-ID", in.ConnectionID)
 		resp, err := client.Do(req)
 		if err == nil {
 			resp.Body.Close()

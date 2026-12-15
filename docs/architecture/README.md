@@ -1,22 +1,23 @@
-# 架构
+# Architecture
 
 ```text
-Project A/B (pkg/sdk) --> AppCenter [Fiber v3 | Resty v3 代理 | OAuth 刷新引擎 | pkg/iam]
-                                      |                         |
-                                 PostgreSQL (ent)            Redis (锁/会话/Stream/风控)
+Project A/B (pkg/sdk) --> authz [Fiber v3 | Resty v3 proxy | OAuth refresh engine | pkg/iam]
+                                   |                         |
+                              PostgreSQL (ent)            Redis (locks/sessions/Stream/risk control)
 ```
 
-## 信封加密
-每条密文使用随机 DEK（AES-256-GCM）加密，DEK 再由 KEK 加密。两者的 AAD 均为 `<行ID>:<key_version>`，因此密文无法跨行或跨版本移植。见 `pkg/auth/envelope.go`。
+## Envelope Encryption
+Each ciphertext is encrypted with a random DEK (AES-256-GCM), and the DEK is in turn encrypted by the KEK. The AAD for both is `<row ID>:<key_version>`, so a ciphertext cannot be transplanted across rows or versions. See `pkg/auth/envelope.go`.
 
-## IAM 会话状态机
-`AuthenticationLevel`：0 None → 1 OneFactor（密码）→ 2 TwoFactor（TOTP / WebAuthn / 恢复码）。升阶时轮换会话 Token 防会话固定。Redis 键：`session:{sha256(token)}`、`user_sessions:{user_id}`。
+## IAM Session State Machine
+`AuthenticationLevel`: 0 None → 1 OneFactor (password) → 2 TwoFactor (TOTP / WebAuthn / recovery codes). When stepping up, the session token is rotated to prevent session fixation. Redis keys: `session:{sha256(token)}`, `user_sessions:{user_id}`.
 
-## OAuth 并发刷新时序
-1. 读 Redis 热缓存（TTL = expires_at - 5m）；
-2. 获取 Redis 分布式锁（Owner Token），进程内 singleflight 合并；
-3. Double-Check 重新读取 DB；
-4. x/oauth2 单次刷新，空 refresh_token 保留旧值；
-5. `UPDATE ... version = version + 1 WHERE id = ? AND version = ?`；
-6. 写回 Redis。
-401 被动路径跳过缓存，若 DB 中 token 已变化则直接复用，然后重试原请求一次。
+## OAuth Concurrent Refresh Sequence
+1. Read the Redis hot cache (TTL = expires_at - 5m);
+2. Acquire a Redis distributed lock (owner token), coalesced in-process with singleflight;
+3. Double-check by re-reading the DB;
+4. Single x/oauth2 refresh; an empty refresh_token keeps the old value;
+5. `UPDATE ... version = version + 1 WHERE id = ? AND version = ?`;
+6. Write back to Redis.
+
+The reactive 401 path skips the cache; if the token in the DB has already changed, it reuses it directly, then retries the original request once.

@@ -8,9 +8,9 @@ import (
 	"github.com/bytedance/sonic"
 	"github.com/redis/go-redis/v9"
 
-	"appcenter/pkg/auth"
-	"appcenter/pkg/config"
-	"appcenter/pkg/iam/session"
+	"authz/pkg/auth"
+	"authz/pkg/config"
+	"authz/pkg/iam/session"
 )
 
 // Redis 封装 go-redis 客户端：分布式锁、Token 热缓存、令牌桶限流、Regulation、Session、幂等。
@@ -28,7 +28,7 @@ func OpenRedis(ctx context.Context, cfg config.RedisConfig) (*Redis, error) {
 	}
 	prefix := cfg.Prefix
 	if prefix == "" {
-		prefix = "appcenter:"
+		prefix = "authz:"
 	}
 	return &Redis{Client: c, Prefix: prefix}, nil
 }

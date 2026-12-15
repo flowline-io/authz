@@ -8,8 +8,8 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"appcenter/internal/ent/connection"
-	"appcenter/pkg/auth"
+	"authz/internal/ent/connection"
+	"authz/pkg/auth"
 )
 
 var _ = Describe("01 OAuth 并发旋转竞争", func() {

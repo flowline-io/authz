@@ -1,5 +1,5 @@
-# AppCenter 非密运行配置。KEK 主密钥严禁写入本文件或提交到 Git，
-# 只能通过环境变量 APPCENTER_KEK（base64 编码的 32 字节）或 security.kek_file 只读文件提供。
+# authz 非密运行配置。KEK 主密钥严禁写入本文件或提交到 Git，
+# 只能通过环境变量 AUTHZ_KEK（base64 编码的 32 字节）或 security.kek_file 只读文件提供。
 server:
   addr: ":8080"
   external_url: "http://localhost:8080"
@@ -9,7 +9,7 @@ server:
   body_limit_mb: 64
 
 database:
-  dsn: "postgres://appcenter:appcenter@localhost:5432/appcenter?sslmode=disable"
+  dsn: "postgres://authz:authz@localhost:5432/authz?sslmode=disable"
   max_open_conns: 20
   max_idle_conns: 5
 
@@ -17,7 +17,7 @@ redis:
   addr: "localhost:6379"
   password: ""
   db: 0
-  prefix: "appcenter:"
+  prefix: "authz:"
 
 log:
   level: "info"
@@ -25,7 +25,7 @@ log:
   json: false
 
 session:
-  cookie_name: "appcenter_session"
+  cookie_name: "authz_session"
   cookie_domain: ""
   cookie_secure: true
   inactivity: 30m
@@ -50,7 +50,7 @@ proxy:
 
 webauthn:
   rp_id: "localhost"
-  rp_display_name: "AppCenter"
+  rp_display_name: "authz"
   rp_origins:
     - "http://localhost:8080"
 

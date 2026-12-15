@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// roundTripper 将标准 *http.Client 的请求改写为经 AppCenter 代理。
+// roundTripper 将标准 *http.Client 的请求改写为经 authz 代理。
 type roundTripper struct {
 	t    *Target
 	base http.RoundTripper

@@ -1,4 +1,4 @@
-module appcenter
+module authz
 
 go 1.27.4
 

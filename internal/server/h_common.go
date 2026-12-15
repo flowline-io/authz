@@ -7,8 +7,8 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 
-	"appcenter/internal/views/viewmodel"
-	"appcenter/pkg/iam/session"
+	"authz/internal/views/viewmodel"
+	"authz/pkg/iam/session"
 )
 
 type webauthnSession struct {

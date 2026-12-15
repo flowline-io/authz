@@ -12,9 +12,9 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"appcenter/internal/ent/signingkey"
-	"appcenter/pkg/iam/oidc"
-	sdk "appcenter/pkg/sdk"
+	"authz/internal/ent/signingkey"
+	"authz/pkg/iam/oidc"
+	sdk "authz/pkg/sdk"
 )
 
 var _ = Describe("11 OIDC 1.0 PKCE + two_factor ACR + 密钥轮换", func() {

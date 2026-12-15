@@ -5,13 +5,13 @@ import (
 
 	"github.com/google/uuid"
 
-	"appcenter/internal/ent"
-	"appcenter/internal/ent/app"
-	"appcenter/internal/ent/connection"
-	"appcenter/internal/ent/project"
-	"appcenter/internal/ent/provider"
-	"appcenter/internal/ent/webhookevent"
-	"appcenter/internal/ent/webhooksubscription"
+	"authz/internal/ent"
+	"authz/internal/ent/app"
+	"authz/internal/ent/connection"
+	"authz/internal/ent/project"
+	"authz/internal/ent/provider"
+	"authz/internal/ent/webhookevent"
+	"authz/internal/ent/webhooksubscription"
 )
 
 type WebhookRepo struct {

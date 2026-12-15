@@ -6,12 +6,12 @@ COPY pkg/sdk/go.mod pkg/sdk/go.sum ./pkg/sdk/
 RUN go mod download
 COPY . .
 RUN go run github.com/a-h/templ/cmd/templ generate
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/appcenter ./cmd/appcenter
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/authz ./cmd/authz
 
 FROM gcr.io/distroless/static-debian12:nonroot
-COPY --from=build /out/appcenter /appcenter
-COPY appcenter.yaml /appcenter.yaml
+COPY --from=build /out/authz /authz
+COPY authz.yaml /authz.yaml
 EXPOSE 8080
 USER nonroot
-ENTRYPOINT ["/appcenter"]
-CMD ["serve", "-c", "/appcenter.yaml"]
+ENTRYPOINT ["/authz"]
+CMD ["serve", "-c", "/authz.yaml"]

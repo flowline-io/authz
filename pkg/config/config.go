@@ -1,5 +1,5 @@
 // Package config 使用 viper + pflag 加载强类型非密配置（叶子基础包）。
-// KEK 主密钥只允许来自环境变量 APPCENTER_KEK 或 kek_file 指向的只读文件。
+// KEK 主密钥只允许来自环境变量 AUTHZ_KEK 或 kek_file 指向的只读文件。
 package config
 
 import (
@@ -100,14 +100,14 @@ type NotifyConfig struct {
 func Default() *Config {
 	return &Config{
 		Server:   ServerConfig{Addr: ":8080", ExternalURL: "http://localhost:8080", ShutdownTimeout: 15 * time.Second, BodyLimitMB: 64},
-		Database: DatabaseConfig{DSN: "postgres://appcenter:appcenter@localhost:5432/appcenter?sslmode=disable", MaxOpenConns: 20, MaxIdleConns: 5},
-		Redis:    RedisConfig{Addr: "localhost:6379", Prefix: "appcenter:"},
+		Database: DatabaseConfig{DSN: "postgres://authz:authz@localhost:5432/authz?sslmode=disable", MaxOpenConns: 20, MaxIdleConns: 5},
+		Redis:    RedisConfig{Addr: "localhost:6379", Prefix: "authz:"},
 		Log:      LogConfig{Level: "info"},
-		Session: SessionConfig{CookieName: "appcenter_session", CookieSecure: true,
+		Session: SessionConfig{CookieName: "authz_session", CookieSecure: true,
 			Inactivity: 30 * time.Minute, Expiration: 12 * time.Hour, RememberMeDuration: 30 * 24 * time.Hour},
 		Security: SecurityConfig{KEKVersion: 1, RegulationMaxRetries: 5, RegulationFindTime: 2 * time.Minute, RegulationBanTime: 5 * time.Minute},
 		Proxy:    ProxyConfig{Timeout: 60 * time.Second},
-		WebAuthn: WebAuthnConfig{RPID: "localhost", RPDisplayName: "AppCenter", RPOrigins: []string{"http://localhost:8080"}},
+		WebAuthn: WebAuthnConfig{RPID: "localhost", RPDisplayName: "authz", RPOrigins: []string{"http://localhost:8080"}},
 		OIDC: OIDCConfig{Issuer: "http://localhost:8080", AccessTokenTTL: time.Hour, IDTokenTTL: time.Hour,
 			RefreshTTL: 30 * 24 * time.Hour, AuthCodeTTL: 5 * time.Minute},
 	}
@@ -115,11 +115,11 @@ func Default() *Config {
 
 // Flags 注册命令行参数。
 func Flags(fs *pflag.FlagSet) {
-	fs.StringP("config", "c", "appcenter.yaml", "配置文件路径")
+	fs.StringP("config", "c", "authz.yaml", "配置文件路径")
 	fs.String("server.addr", "", "监听地址")
 }
 
-// Load 读取配置：默认值 < 文件 < 环境变量(APPCENTER_*) < 命令行。
+// Load 读取配置：默认值 < 文件 < 环境变量(AUTHZ_*) < 命令行。
 func Load(fs *pflag.FlagSet) (*Config, error) {
 	v := viper.New()
 	d := Default()
@@ -152,7 +152,7 @@ func Load(fs *pflag.FlagSet) (*Config, error) {
 	v.SetDefault("oidc.refresh_token_ttl", d.OIDC.RefreshTTL)
 	v.SetDefault("oidc.auth_code_ttl", d.OIDC.AuthCodeTTL)
 
-	path := "appcenter.yaml"
+	path := "authz.yaml"
 	if fs != nil {
 		if p, err := fs.GetString("config"); err == nil && p != "" {
 			path = p
@@ -167,7 +167,7 @@ func Load(fs *pflag.FlagSet) (*Config, error) {
 			}
 		}
 	}
-	v.SetEnvPrefix("APPCENTER")
+	v.SetEnvPrefix("AUTHZ")
 	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
 	v.AutomaticEnv()
 	// 显式绑定，保证 Unmarshal 能读到仅由环境变量提供的值。
@@ -184,12 +184,12 @@ func Load(fs *pflag.FlagSet) (*Config, error) {
 	if err := v.Unmarshal(cfg); err != nil {
 		return nil, fmt.Errorf("unmarshal config: %w", err)
 	}
-	// 仅检查配置文件本身，环境变量 APPCENTER_KEK 是合法的 KEK 来源。
+	// 仅检查配置文件本身，环境变量 AUTHZ_KEK 是合法的 KEK 来源。
 	if f, err := os.ReadFile(path); err == nil {
 		for _, line := range strings.Split(string(f), "\n") {
 			l := strings.ToLower(strings.TrimSpace(line))
 			if strings.HasPrefix(l, "kek:") || strings.HasPrefix(l, "kek_base64:") || strings.HasPrefix(l, "master_key:") {
-				return nil, errors.New("config: 禁止在配置文件中写入 KEK，请使用 APPCENTER_KEK 或 security.kek_file")
+				return nil, errors.New("config: 禁止在配置文件中写入 KEK，请使用 AUTHZ_KEK 或 security.kek_file")
 			}
 		}
 	}

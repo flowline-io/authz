@@ -3,8 +3,8 @@
 package ent
 
 import (
-	"appcenter/internal/ent/predicate"
-	"appcenter/internal/ent/signingkey"
+	"authz/internal/ent/predicate"
+	"authz/internal/ent/signingkey"
 	"context"
 
 	"entgo.io/ent/dialect/sql"

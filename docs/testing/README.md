@@ -1,18 +1,18 @@
-# 测试
+# Testing
 
-## 环境
-`task test:spec` 使用 testcontainers-go 启动 PostgreSQL 16 与 Redis 7，需要 Docker。
-没有 Docker 时设置 `APPCENTER_TEST_PG_DSN` 与 `APPCENTER_TEST_REDIS_ADDR` 使用外部实例。
+## Environment
+`task test:spec` uses testcontainers-go to start PostgreSQL 16 and Redis 7, which requires Docker.
+Without Docker, set `AUTHZ_TEST_PG_DSN` and `AUTHZ_TEST_REDIS_ADDR` to use external instances.
 
-## 11 个 Spec
-1. OAuth 并发旋转竞争：50 并发仅 1 次刷新，version +1
-2. 空 refresh_token 保留
-3. 401 被动强制刷新并重试
-4. 同 App 多账号 Webhook 隔离
-5. Pool Failover 幂等红线
-6. SSRF 与信封 AAD 防篡改
-7. ForwardAuth 规则链与 Step-up
-8. 可信头防伪造与 Open Redirect
-9. TOTP 防重放与 WebAuthn SignCount 标记
-10. Regulation 防爆破与 SLO 全端踢人
-11. OIDC PKCE + two_factor ACR + 密钥轮换
+## The 11 Specs
+1. OAuth concurrent rotation race: 50 concurrent requests trigger only 1 refresh, version +1
+2. Empty refresh_token is preserved
+3. Reactive 401 forces a refresh and retries
+4. Webhook isolation across multiple accounts of the same App
+5. Pool Failover idempotency red line
+6. SSRF and envelope AAD tamper protection
+7. ForwardAuth rule chain and Step-up
+8. Trusted-header spoofing protection and Open Redirect
+9. TOTP replay protection and WebAuthn SignCount marking
+10. Regulation brute-force protection and SLO logout across all sessions
+11. OIDC PKCE + two_factor ACR + key rotation

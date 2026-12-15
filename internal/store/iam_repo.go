@@ -7,17 +7,17 @@ import (
 
 	"github.com/google/uuid"
 
-	"appcenter/internal/ent"
-	"appcenter/internal/ent/accessrule"
-	"appcenter/internal/ent/group"
-	"appcenter/internal/ent/oidcclient"
-	"appcenter/internal/ent/signingkey"
-	"appcenter/internal/ent/user"
-	"appcenter/internal/ent/webauthncredential"
-	"appcenter/pkg/auth"
-	"appcenter/pkg/iam/access"
-	"appcenter/pkg/iam/authn"
-	"appcenter/pkg/iam/oidc"
+	"authz/internal/ent"
+	"authz/internal/ent/accessrule"
+	"authz/internal/ent/group"
+	"authz/internal/ent/oidcclient"
+	"authz/internal/ent/signingkey"
+	"authz/internal/ent/user"
+	"authz/internal/ent/webauthncredential"
+	"authz/pkg/auth"
+	"authz/pkg/iam/access"
+	"authz/pkg/iam/authn"
+	"authz/pkg/iam/oidc"
 )
 
 // IAMRepo 用户/组/WebAuthn/规则/OIDC/密钥仓储。

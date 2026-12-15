@@ -10,14 +10,14 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 
-	"appcenter/internal/ent"
-	"appcenter/internal/ent/connection"
-	"appcenter/internal/ent/connectionpool"
-	"appcenter/internal/ent/connectionpoolmember"
-	"appcenter/internal/ent/projectbinding"
-	"appcenter/pkg/auth"
-	"appcenter/pkg/connector"
-	"appcenter/pkg/httpx"
+	"authz/internal/ent"
+	"authz/internal/ent/connection"
+	"authz/internal/ent/connectionpool"
+	"authz/internal/ent/connectionpoolmember"
+	"authz/internal/ent/projectbinding"
+	"authz/pkg/auth"
+	"authz/pkg/connector"
+	"authz/pkg/httpx"
 )
 
 type Proxy struct{ App *App }

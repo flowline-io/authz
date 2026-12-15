@@ -16,7 +16,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"appcenter/pkg/iam/authn"
+	"authz/pkg/iam/authn"
 )
 
 func newUUID() uuid.UUID { return uuid.New() }

@@ -3,7 +3,7 @@
 package ent
 
 import (
-	"appcenter/internal/ent/connectionpool"
+	"authz/internal/ent/connectionpool"
 	"fmt"
 	"strings"
 	"time"

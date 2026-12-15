@@ -3,7 +3,7 @@
 package ent
 
 import (
-	"appcenter/internal/ent/webhookevent"
+	"authz/internal/ent/webhookevent"
 	"fmt"
 	"strings"
 	"time"

@@ -9,15 +9,15 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/google/uuid"
 
-	"appcenter/internal/ent"
-	entuser "appcenter/internal/ent/user"
-	"appcenter/internal/ent/webauthncredential"
-	"appcenter/internal/store"
-	"appcenter/internal/views/portal"
-	"appcenter/internal/views/viewmodel"
-	"appcenter/pkg/iam/authn"
-	"appcenter/pkg/iam/session"
-	"appcenter/pkg/notify"
+	"authz/internal/ent"
+	entuser "authz/internal/ent/user"
+	"authz/internal/ent/webauthncredential"
+	"authz/internal/store"
+	"authz/internal/views/portal"
+	"authz/internal/views/viewmodel"
+	"authz/pkg/iam/authn"
+	"authz/pkg/iam/session"
+	"authz/pkg/notify"
 )
 
 type Portal struct{ App *App }
@@ -487,7 +487,7 @@ func (h *Portal) Security(c fiber.Ctx) error {
 	}
 	if pending, _ := a.Store.Redis.Client.Get(c.Context(), a.Store.Redis.Prefix+"kv:totp:pending:"+s.UserID).Result(); pending != "" && !d.TOTPEnabled {
 		d.TOTPSecret = pending
-		d.TOTPURI = authn.TOTPURI("AppCenter", u.Username, pending)
+		d.TOTPURI = authn.TOTPURI("authz", u.Username, pending)
 	}
 	rows, _ := a.IAM.WebAuthnCredentials(c.Context(), u.ID)
 	for _, r := range rows {
