@@ -1,0 +1,269 @@
+package admin
+
+import (
+	"appcenter/internal/views/components"
+	"appcenter/internal/views/layout"
+	"appcenter/internal/views/viewmodel"
+)
+
+templ Dashboard(d viewmodel.DashboardData) {
+	@layout.Admin(d.Page) {
+		<div class="grid grid-4 mb">
+			for _, s := range d.Stats {
+				<div class="card">
+					<div class="muted">{ s.Label }</div>
+					<div class="stat">{ s.Value }</div>
+				</div>
+			}
+		</div>
+		<div class="card">
+			<h2>刷新失败连接（置顶告警）</h2>
+			@components.Table([]viewmodel.Column{{Label: "Slug"}, {Label: "Provider"}, {Label: "状态"}, {Label: "最近错误"}}, rowCells(d.FailedConns))
+		</div>
+		<div class="card">
+			<h2>近期告警 / 风控拦截</h2>
+			@components.Table([]viewmodel.Column{{Label: "时间"}, {Label: "类型"}, {Label: "内容"}}, rowCells(d.RecentNotices))
+		</div>
+	}
+}
+
+templ field(f viewmodel.Field) {
+	if f.Type == "checkbox" {
+		<label class="flex"><input type="checkbox" name={ f.Name } value="1" if f.Value == "1" || f.Value == "true" { checked }/> { f.Label }</label>
+	} else {
+		<label for={ "f-" + f.Name }>{ f.Label }</label>
+		switch f.Type {
+			case "select":
+				<select id={ "f-" + f.Name } name={ f.Name }>
+					for _, o := range f.Options {
+						<option value={ o } if o == f.Value { selected }>{ o }</option>
+					}
+				</select>
+			case "textarea":
+				<textarea id={ "f-" + f.Name } name={ f.Name } placeholder={ f.Placeholder }>{ f.Value }</textarea>
+			case "password":
+				<input id={ "f-" + f.Name } type="password" name={ f.Name } placeholder={ f.Placeholder } autocomplete="new-password"/>
+			case "number":
+				<input id={ "f-" + f.Name } type="number" name={ f.Name } value={ f.Value } placeholder={ f.Placeholder }/>
+			default:
+				<input id={ "f-" + f.Name } type="text" name={ f.Name } value={ f.Value } placeholder={ f.Placeholder } if f.Required { required }/>
+		}
+		if f.Help != "" {
+			<div class="muted">{ f.Help }</div>
+		}
+	}
+}
+
+templ actionButtons(csrf string, actions []viewmodel.Action) {
+	<div class="flex row-actions">
+		for _, a := range actions {
+			<form method="post" action={ templ.SafeURL(a.URL) }>
+				<input type="hidden" name="_csrf" value={ csrf }/>
+				<button class={ "btn", "btn-sm", kindClass(a.Kind) } type="submit">{ a.Label }</button>
+			</form>
+		}
+	</div>
+}
+
+func kindClass(k string) string {
+	switch k {
+	case "danger":
+		return "btn-danger"
+	case "secondary":
+		return "btn-secondary"
+	}
+	return ""
+}
+
+templ resourceTable(csrf string, cols []string, rows []viewmodel.AdminRow) {
+	<table>
+		<thead>
+			<tr>
+				for _, c := range cols {
+					<th>{ c }</th>
+				}
+				<th>操作</th>
+			</tr>
+		</thead>
+		<tbody>
+			if len(rows) == 0 {
+				<tr><td colspan="99" class="muted">暂无数据</td></tr>
+			}
+			for _, r := range rows {
+				<tr>
+					for _, c := range r.Cells {
+						<td>{ c }</td>
+					}
+					<td>@actionButtons(csrf, r.Actions)</td>
+				</tr>
+			}
+		</tbody>
+	</table>
+}
+
+templ createForm(p viewmodel.ResourcePage) {
+	if p.CreateURL != "" {
+		<div class="card">
+			<h2>
+				if p.CreateText != "" {
+					{ p.CreateText }
+				} else {
+					新建
+				}
+			</h2>
+			<form method="post" action={ templ.SafeURL(p.CreateURL) }>
+				<input type="hidden" name="_csrf" value={ p.CSRF }/>
+				<div class="grid grid-2">
+					for _, f := range p.Fields {
+						<div>@field(f)</div>
+					}
+				</div>
+				<button class="btn mt" type="submit">保存</button>
+			</form>
+		</div>
+	}
+}
+
+// Resource 通用资源页。
+templ Resource(p viewmodel.ResourcePage) {
+	@layout.Admin(p.Page) {
+		if p.Note != "" {
+			<div class="alert alert-info">{ p.Note }</div>
+		}
+		if len(p.Extra) > 0 {
+			<div class="mb">@actionButtons(p.CSRF, p.Extra)</div>
+		}
+		<div class="card">
+			@resourceTable(p.CSRF, p.Columns, p.Rows)
+		</div>
+		@createForm(p)
+	}
+}
+
+templ Rules(d viewmodel.RulesData) {
+	@layout.Admin(d.Page) {
+		<div class="alert alert-info">规则按 priority 从小到大匹配（First-Match-Wins），无命中默认 deny。多个值用英文逗号分隔。</div>
+		<div class="card">
+			@resourceTable(d.CSRF, d.Columns, d.Rows)
+		</div>
+		<div class="card">
+			<h2>策略模拟测试器</h2>
+			<form hx-post={ d.SimURL } hx-target="#sim-result" method="post" action={ templ.SafeURL(d.SimURL) }>
+				<input type="hidden" name="_csrf" value={ d.CSRF }/>
+				<div class="grid grid-4">
+					<div><label>URL</label><input type="text" name="url" placeholder="https://app.example.com/admin"/></div>
+					<div><label>Method</label><input type="text" name="method" value="GET"/></div>
+					<div><label>Client IP</label><input type="text" name="ip" placeholder="10.0.0.1"/></div>
+					<div><label>用户名（可选）</label><input type="text" name="username"/></div>
+				</div>
+				<button class="btn mt" type="submit">模拟</button>
+			</form>
+			<div id="sim-result" class="mt">
+				if d.Sim != nil {
+					@SimFragment(*d.Sim)
+				}
+			</div>
+		</div>
+		@createForm(d.ResourcePage)
+	}
+}
+
+templ SimFragment(r viewmodel.SimResult) {
+	<div class="alert alert-info">
+		判定：<strong>{ r.Decision }</strong> · 策略：{ r.Policy } · 命中规则：{ r.RuleID }
+	</div>
+}
+
+templ Secret(d viewmodel.SecretNotice) {
+	@layout.Admin(d.Page) {
+		<div class="card">
+			<h2>{ d.Title }</h2>
+			<div class="alert alert-info">以下敏感信息仅显示一次，请立即保存到安全位置。</div>
+			<table>
+				<tbody>
+					for k, v := range d.Items {
+						<tr><th>{ k }</th><td class="mono">{ v }</td><td><button type="button" class="btn btn-secondary btn-sm" data-copy={ v }>复制</button></td></tr>
+					}
+				</tbody>
+			</table>
+			<p class="mt"><a class="btn btn-secondary" href={ templ.SafeURL(d.Back) }>返回</a></p>
+		</div>
+	}
+}
+
+templ Playground(d viewmodel.PlaygroundData) {
+	@layout.Admin(d.Page) {
+		<div class="alert alert-info">仅可调试你所属项目已获授权的 Connection / Pool。</div>
+		<div class="card">
+			<form method="post" action="/admin/playground">
+				<input type="hidden" name="_csrf" value={ d.CSRF }/>
+				<div class="grid grid-2">
+					<div>
+						<label>目标</label>
+						<select name="target">
+							for _, t := range d.Targets {
+								<option value={ t }>{ t }</option>
+							}
+						</select>
+					</div>
+					<div>
+						<label>Method</label>
+						<select name="method"><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option></select>
+					</div>
+				</div>
+				<label>路径（相对路径，如 /v1/models）</label>
+				<input type="text" name="path" value="/"/>
+				<label>请求体（可选）</label>
+				<textarea name="body"></textarea>
+				<button class="btn mt" type="submit">发送</button>
+			</form>
+		</div>
+		if d.Result != "" || d.Status != "" {
+			<div class="card">
+				<h2>响应 { d.Status }</h2>
+				<pre class="mono" style="white-space:pre-wrap">{ d.Result }</pre>
+			</div>
+		}
+	}
+}
+
+templ Audit(p viewmodel.Page, f viewmodel.AuditFilter, cols []string, rows []viewmodel.AdminRow) {
+	@layout.Admin(p) {
+		<div class="card">
+			<form method="get" action="/admin/audit" class="grid grid-4">
+				<div><label>操作人 ID</label><input type="text" name="actor" value={ f.Actor }/></div>
+				<div><label>项目</label><input type="text" name="project" value={ f.Project }/></div>
+				<div>
+					<label>认证等级</label>
+					<select name="level">
+						<option value="">全部</option>
+						for _, l := range []string{"1FA", "2FA", "api_token", "none"} {
+							<option value={ l } if l == f.Level { selected }>{ l }</option>
+						}
+					</select>
+				</div>
+				<div>
+					<label>类型</label>
+					<select name="action">
+						<option value="">全部</option>
+						for _, l := range []string{"proxy", "admin_op", "auth", "oidc"} {
+							<option value={ l } if l == f.Action { selected }>{ l }</option>
+						}
+					</select>
+				</div>
+				<div><button class="btn" type="submit">筛选</button></div>
+			</form>
+		</div>
+		<div class="card">
+			@resourceTable(p.CSRF, cols, rows)
+		</div>
+	}
+}
+
+func rowCells(rows []viewmodel.Row) [][]string {
+	out := make([][]string, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, r.Cells)
+	}
+	return out
+}

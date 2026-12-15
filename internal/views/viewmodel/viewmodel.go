@@ -1,0 +1,99 @@
+// Package viewmodel 定义视图层使用的纯数据结构，避免 views 依赖 internal/ent。
+package viewmodel
+
+import "time"
+
+type Flash struct {
+	Kind    string // error | success | info
+	Message string
+}
+
+type Page struct {
+	Title     string
+	CSRF      string
+	Username  string
+	Flash     *Flash
+	Active    string
+	AdminBase string
+}
+
+type Column struct {
+	Key   string
+	Label string
+}
+
+type Row struct {
+	ID    string
+	Cells []string
+}
+
+type LoginData struct {
+	Page
+	RD       string
+	Username string
+}
+
+type StepUpData struct {
+	Page
+	RD           string
+	HasWebAuthn  bool
+	HasTOTP      bool
+	Preferred    string
+	RecoveryLeft int
+}
+
+type ConsentData struct {
+	Page
+	ClientName string
+	Scopes     []string
+	Query      string
+}
+
+type SessionItem struct {
+	ID        string
+	Current   bool
+	IP        string
+	UserAgent string
+	Level     string
+	LastSeen  time.Time
+	CreatedAt time.Time
+}
+
+type PasskeyItem struct {
+	ID         string
+	Label      string
+	CreatedAt  time.Time
+	LastUsedAt *time.Time
+	Clone      bool
+}
+
+type SecurityData struct {
+	Page
+	MFAEnabled    bool
+	TOTPEnabled   bool
+	TOTPSecret    string
+	TOTPURI       string
+	RecoveryCodes []string
+	Passkeys      []PasskeyItem
+	Sessions      []SessionItem
+}
+
+type Stat struct {
+	Label string
+	Value string
+	Kind  string
+}
+
+type DashboardData struct {
+	Page
+	Stats         []Stat
+	FailedConns   []Row
+	RecentNotices []Row
+}
+
+type TableData struct {
+	Page
+	Columns []Column
+	Rows    [][]string
+	IDs     []string
+}

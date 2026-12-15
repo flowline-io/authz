@@ -1,0 +1,57 @@
+package components
+
+import (
+	"appcenter/internal/views/viewmodel"
+	"strconv"
+)
+
+templ Badge(text, kind string) {
+	<span class={ "badge", "badge-" + kind }>{ text }</span>
+}
+
+// StatusBadge 根据状态着色。
+templ StatusBadge(status string) {
+	switch status {
+		case "active", "delivered", "ok":
+			@Badge(status, "green")
+		case "refresh_failed", "failed", "dead", "disabled", "locked", "deny":
+			@Badge(status, "red")
+		case "expired", "pending", "verify_only":
+			@Badge(status, "yellow")
+		default:
+			@Badge(status, "blue")
+	}
+}
+
+templ Alert(kind, msg string) {
+	<div class={ "alert", "alert-" + kind }>{ msg }</div>
+}
+
+// Table 通用表格。actions 为可选的操作列渲染。
+templ Table(cols []viewmodel.Column, rows [][]string) {
+	<table>
+		<thead>
+			<tr>
+				for _, c := range cols {
+					<th>{ c.Label }</th>
+				}
+			</tr>
+		</thead>
+		<tbody>
+			if len(rows) == 0 {
+				<tr><td colspan={ strconv.Itoa(len(cols)) } class="muted">暂无数据</td></tr>
+			}
+			for _, r := range rows {
+				<tr>
+					for _, cell := range r {
+						<td>{ cell }</td>
+					}
+				</tr>
+			}
+		</tbody>
+	</table>
+}
+
+templ Empty(msg string) {
+	<p class="muted">{ msg }</p>
+}

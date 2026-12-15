@@ -1,0 +1,313 @@
+package auth
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"time"
+
+	"golang.org/x/sync/singleflight"
+)
+
+// Credentials 为连接的凭证明文结构（仅在内存中解密存在）。
+type Credentials struct {
+	AccessToken  string            `json:"access_token,omitempty"`
+	RefreshToken string            `json:"refresh_token,omitempty"`
+	TokenType    string            `json:"token_type,omitempty"`
+	ExpiresAt    time.Time         `json:"expires_at,omitzero"`
+	APIKey       string            `json:"api_key,omitempty"`
+	Username     string            `json:"username,omitempty"`
+	Password     string            `json:"password,omitempty"`
+	Scopes       []string          `json:"scopes,omitempty"`
+	Extra        map[string]string `json:"extra,omitempty"`
+}
+
+// Connection 为 TokenManager 需要的连接视图。
+type Connection struct {
+	ID          string
+	Slug        string
+	ProviderID  string
+	AppID       string
+	Status      string
+	Version     int64
+	ExpiresAt   time.Time
+	Credentials Credentials
+}
+
+const (
+	StatusActive        = "active"
+	StatusExpired       = "expired"
+	StatusRefreshFailed = "refresh_failed"
+	StatusDisabled      = "disabled"
+)
+
+var (
+	ErrVersionConflict = errors.New("auth: 乐观锁版本冲突")
+	ErrNotFound        = errors.New("auth: 连接不存在")
+	ErrLockTimeout     = errors.New("auth: 获取分布式锁超时")
+	ErrNoRefreshToken  = errors.New("auth: 连接没有 refresh_token")
+	ErrRefreshFailed   = errors.New("auth: 刷新失败")
+	ErrConnUnavailable = errors.New("auth: 连接不可用")
+)
+
+// TokenRepository 由 internal/store 实现。
+type TokenRepository interface {
+	GetConnection(ctx context.Context, id string) (*Connection, error)
+	// UpdateCredentials 执行 UPDATE ... SET version = version + 1 WHERE id = $1 AND version = $2。
+	UpdateCredentials(ctx context.Context, id string, expectedVersion int64, creds Credentials, expiresAt time.Time) error
+	MarkRefreshFailed(ctx context.Context, id string, reason string) error
+	// ListExpiring 返回 before 之前过期的活跃 OAuth 连接。
+	ListExpiring(ctx context.Context, before time.Time) ([]*Connection, error)
+}
+
+// Locker 为带 Owner Token 的 Redis 分布式锁。
+type Locker interface {
+	Acquire(ctx context.Context, key, owner string, ttl time.Duration) (bool, error)
+	Release(ctx context.Context, key, owner string) error
+}
+
+// TokenCache 为 Token 热缓存。
+type TokenCache interface {
+	GetToken(ctx context.Context, connID string) (*Credentials, error) // 未命中返回 nil, nil
+	SetToken(ctx context.Context, connID string, c *Credentials, ttl time.Duration) error
+	DeleteToken(ctx context.Context, connID string) error
+}
+
+// Refresher 调用上游刷新端点（基于 x/oauth2）。
+type Refresher interface {
+	Refresh(ctx context.Context, conn *Connection) (*Credentials, error)
+}
+
+// RefreshFailureNotifier 刷新失败告警回调。
+type RefreshFailureNotifier func(ctx context.Context, connID, reason string)
+
+// TokenManagerOptions 配置。
+type TokenManagerOptions struct {
+	RefreshAhead time.Duration // 提前刷新窗口，默认 5 分钟
+	LockTTL      time.Duration // 默认 30 秒
+	LockWait     time.Duration // 等待锁最长时间，默认 20 秒
+	OnFailure    RefreshFailureNotifier
+}
+
+// TokenManager 实现 Redis 热缓存 -> 分布式锁 -> Double-Check -> 单次刷新 -> 乐观锁写回。
+type TokenManager struct {
+	repo    TokenRepository
+	locker  Locker
+	cache   TokenCache
+	refresh Refresher
+	opts    TokenManagerOptions
+	sf      singleflight.Group
+	now     func() time.Time
+	mu      sync.Mutex
+}
+
+func NewTokenManager(repo TokenRepository, locker Locker, cache TokenCache, refresher Refresher, opts TokenManagerOptions) *TokenManager {
+	if opts.RefreshAhead <= 0 {
+		opts.RefreshAhead = 5 * time.Minute
+	}
+	if opts.LockTTL <= 0 {
+		opts.LockTTL = 30 * time.Second
+	}
+	if opts.LockWait <= 0 {
+		opts.LockWait = 20 * time.Second
+	}
+	return &TokenManager{repo: repo, locker: locker, cache: cache, refresh: refresher, opts: opts, now: time.Now}
+}
+
+func lockKey(id string) string { return "oauth:refresh:" + id }
+
+func (m *TokenManager) needsRefresh(c *Credentials) bool {
+	if c.ExpiresAt.IsZero() {
+		return false
+	}
+	return !m.now().Before(c.ExpiresAt.Add(-m.opts.RefreshAhead))
+}
+
+// AccessToken 返回可用的访问令牌（主动刷新路径）。
+func (m *TokenManager) AccessToken(ctx context.Context, connID string) (*Credentials, error) {
+	if m.cache != nil {
+		if c, err := m.cache.GetToken(ctx, connID); err == nil && c != nil && !m.needsRefresh(c) {
+			return c, nil
+		}
+	}
+	conn, err := m.repo.GetConnection(ctx, connID)
+	if err != nil {
+		return nil, err
+	}
+	if conn.Status == StatusDisabled {
+		return nil, ErrConnUnavailable
+	}
+	if conn.Credentials.RefreshToken == "" || !m.needsRefresh(&conn.Credentials) {
+		m.cachePut(ctx, connID, &conn.Credentials)
+		return &conn.Credentials, nil
+	}
+	v, err, _ := m.sf.Do(connID, func() (any, error) {
+		return m.refreshLocked(context.WithoutCancel(ctx), connID, "", false)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return v.(*Credentials), nil
+}
+
+// ForceRefresh 为 401 被动刷新路径：跳过本地缓存，若 DB 中的 token 已被其他请求换成不同于 stale 的新值则直接复用（合并刷新）。
+func (m *TokenManager) ForceRefresh(ctx context.Context, connID, staleAccessToken string) (*Credentials, error) {
+	v, err, _ := m.sf.Do("force:"+connID, func() (any, error) {
+		return m.refreshLocked(context.WithoutCancel(ctx), connID, staleAccessToken, true)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return v.(*Credentials), nil
+}
+
+func (m *TokenManager) cachePut(ctx context.Context, id string, c *Credentials) {
+	if m.cache == nil {
+		return
+	}
+	ttl := 10 * time.Minute
+	if !c.ExpiresAt.IsZero() {
+		ttl = c.ExpiresAt.Add(-m.opts.RefreshAhead).Sub(m.now())
+		if ttl <= 0 {
+			return
+		}
+	}
+	_ = m.cache.SetToken(context.WithoutCancel(ctx), id, c, ttl)
+}
+
+// refreshLocked 获取分布式锁后执行 Double-Check 与单次刷新。
+func (m *TokenManager) refreshLocked(ctx context.Context, connID, stale string, force bool) (*Credentials, error) {
+	owner, err := RandomToken(16)
+	if err != nil {
+		return nil, err
+	}
+	deadline := time.Now().Add(m.opts.LockWait)
+	for {
+		ok, err := m.locker.Acquire(ctx, lockKey(connID), owner, m.opts.LockTTL)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			break
+		}
+		if time.Now().After(deadline) {
+			return nil, ErrLockTimeout
+		}
+		// 等待期间若其他持锁者已刷新完成，则直接使用结果。
+		if c, err := m.repo.GetConnection(ctx, connID); err == nil {
+			if force && stale != "" && c.Credentials.AccessToken != stale {
+				return &c.Credentials, nil
+			}
+			if !force && !m.needsRefresh(&c.Credentials) {
+				return &c.Credentials, nil
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+	defer func() { _ = m.locker.Release(context.WithoutCancel(ctx), lockKey(connID), owner) }()
+
+	// Double-Check：重新读取数据库最新状态。
+	conn, err := m.repo.GetConnection(ctx, connID)
+	if err != nil {
+		return nil, err
+	}
+	if conn.Status == StatusDisabled {
+		return nil, ErrConnUnavailable
+	}
+	if force {
+		if stale != "" && conn.Credentials.AccessToken != stale {
+			m.cachePut(ctx, connID, &conn.Credentials)
+			return &conn.Credentials, nil
+		}
+	} else if !m.needsRefresh(&conn.Credentials) {
+		m.cachePut(ctx, connID, &conn.Credentials)
+		return &conn.Credentials, nil
+	}
+	if conn.Credentials.RefreshToken == "" {
+		return nil, ErrNoRefreshToken
+	}
+
+	for attempt := 0; attempt < 3; attempt++ {
+		newTok, err := m.refresh.Refresh(ctx, conn)
+		if err != nil {
+			reason := err.Error()
+			_ = m.repo.MarkRefreshFailed(ctx, connID, reason)
+			if m.cache != nil {
+				_ = m.cache.DeleteToken(ctx, connID)
+			}
+			if m.opts.OnFailure != nil {
+				m.opts.OnFailure(ctx, connID, reason)
+			}
+			return nil, fmt.Errorf("%w: %v", ErrRefreshFailed, err)
+		}
+		merged := *newTok
+		// 上游未返回新 refresh_token 时保留原值。
+		if merged.RefreshToken == "" {
+			merged.RefreshToken = conn.Credentials.RefreshToken
+		}
+		if merged.APIKey == "" {
+			merged.APIKey = conn.Credentials.APIKey
+		}
+		err = m.repo.UpdateCredentials(ctx, connID, conn.Version, merged, merged.ExpiresAt)
+		if errors.Is(err, ErrVersionConflict) {
+			conn, err = m.repo.GetConnection(ctx, connID)
+			if err != nil {
+				return nil, err
+			}
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		m.cachePut(ctx, connID, &merged)
+		return &merged, nil
+	}
+	return nil, ErrVersionConflict
+}
+
+// PreRefresh 巡检未来 window 内过期的连接并静默刷新（后台 Worker 每分钟调用）。
+func (m *TokenManager) PreRefresh(ctx context.Context, window time.Duration) (int, []error) {
+	conns, err := m.repo.ListExpiring(ctx, m.now().Add(window))
+	if err != nil {
+		return 0, []error{err}
+	}
+	n := 0
+	var errs []error
+	for _, c := range conns {
+		if _, err := m.AccessToken(ctx, c.ID); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", c.Slug, err))
+			continue
+		}
+		n++
+	}
+	return n, errs
+}
+
+// RunPreRefreshWorker 每 interval 巡检一次（默认 1 分钟，窗口 10 分钟）。
+func (m *TokenManager) RunPreRefreshWorker(ctx context.Context, interval, window time.Duration, onErr func(error)) {
+	if interval <= 0 {
+		interval = time.Minute
+	}
+	if window <= 0 {
+		window = 10 * time.Minute
+	}
+	t := time.NewTicker(interval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			if _, errs := m.PreRefresh(ctx, window); onErr != nil {
+				for _, e := range errs {
+					onErr(e)
+				}
+			}
+		}
+	}
+}

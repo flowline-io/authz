@@ -1,0 +1,134 @@
+// Package connector 负责 Provider 协议元数据、凭证注入与 JSONPath 提取。
+package connector
+
+import (
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"github.com/bytedance/sonic"
+	"github.com/tidwall/gjson"
+)
+
+const (
+	AuthOAuth2       = "oauth2"
+	AuthBearer       = "bearer"
+	AuthAPIKeyHeader = "api_key_header"
+	AuthBasic        = "basic"
+)
+
+// AuthConfig 对应 providers.auth_config。
+type AuthConfig struct {
+	AuthURL                string            `json:"auth_url,omitempty"`
+	TokenURL               string            `json:"token_url,omitempty"`
+	AuthStyle              string            `json:"auth_style,omitempty"` // in_header | in_params
+	ExtraAuthParams        map[string]string `json:"extra_auth_params,omitempty"`
+	PKCEEnabled            bool              `json:"pkce_enabled,omitempty"`
+	InjectHeader           string            `json:"inject_header,omitempty"`
+	InjectPrefix           string            `json:"inject_prefix,omitempty"`
+	WebhookAccountIDPath   string            `json:"webhook_account_id_path,omitempty"`
+	WebhookSignatureHeader string            `json:"webhook_signature_header,omitempty"`
+	WebhookSignatureStyle  string            `json:"webhook_signature_style,omitempty"` // github_sha256 | slack_v0 | plain
+	WebhookEventIDHeader   string            `json:"webhook_event_id_header,omitempty"`
+	WebhookEventTypePath   string            `json:"webhook_event_type_path,omitempty"`
+	DefaultScopes          []string          `json:"default_scopes,omitempty"`
+}
+
+// ParseAuthConfig 从 map 解析。
+func ParseAuthConfig(m map[string]any) (AuthConfig, error) {
+	var c AuthConfig
+	if len(m) == 0 {
+		return c, nil
+	}
+	b, err := sonic.Marshal(m)
+	if err != nil {
+		return c, err
+	}
+	err = sonic.Unmarshal(b, &c)
+	return c, err
+}
+
+// Credential 为注入所需的凭证视图。
+type Credential struct {
+	AccessToken string
+	APIKey      string
+	Username    string
+	Password    string
+}
+
+// Inject 按 auth_type 将凭证注入上游请求头。
+func Inject(h http.Header, authType string, cfg AuthConfig, cred Credential) {
+	switch authType {
+	case AuthOAuth2, AuthBearer:
+		tok := cred.AccessToken
+		if tok == "" {
+			tok = cred.APIKey
+		}
+		header := cfg.InjectHeader
+		if header == "" {
+			header = "Authorization"
+		}
+		prefix := cfg.InjectPrefix
+		if prefix == "" && strings.EqualFold(header, "Authorization") {
+			prefix = "Bearer "
+		}
+		if tok != "" {
+			h.Set(header, prefix+tok)
+		}
+	case AuthAPIKeyHeader:
+		header := cfg.InjectHeader
+		if header == "" {
+			header = "X-API-Key"
+		}
+		key := cred.APIKey
+		if key == "" {
+			key = cred.AccessToken
+		}
+		if key != "" {
+			h.Set(header, cfg.InjectPrefix+key)
+		}
+	case AuthBasic:
+		h.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(cred.Username+":"+cred.Password)))
+	}
+}
+
+// ExtractJSONPath 提取 JSONPath（支持 $.a.b[0].c 写法）。
+func ExtractJSONPath(body []byte, path string) string {
+	if path == "" || len(body) == 0 {
+		return ""
+	}
+	p := strings.TrimPrefix(path, "$")
+	p = strings.TrimPrefix(p, ".")
+	p = strings.ReplaceAll(p, "[", ".")
+	p = strings.ReplaceAll(p, "]", "")
+	r := gjson.GetBytes(body, p)
+	if !r.Exists() {
+		return ""
+	}
+	if r.Type == gjson.Number {
+		return strconv.FormatFloat(r.Float(), 'f', -1, 64)
+	}
+	return r.String()
+}
+
+// ValidateOrigin 校验 base_url 仅为 Origin。
+func ValidateOrigin(base string) error {
+	u, err := url.Parse(base)
+	if err != nil {
+		return err
+	}
+	if u.Scheme != "https" && u.Scheme != "http" {
+		return errors.New("connector: base_url 必须为 http(s) Origin")
+	}
+	if u.Host == "" {
+		return errors.New("connector: base_url 缺少 host")
+	}
+	if (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" || u.User != nil {
+		return fmt.Errorf("connector: base_url 仅允许 Origin，不得包含路径/参数: %s", base)
+	}
+	return nil
+}

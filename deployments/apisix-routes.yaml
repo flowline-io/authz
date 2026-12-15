@@ -1,0 +1,36 @@
+# APISIX forward-auth 对接参考配置
+routes:
+  - uri: /*
+    host: app-a.company.internal
+    plugins:
+      # 入口剥离客户端伪造的可信头
+      proxy-rewrite:
+        headers:
+          set:
+            Remote-User: ""
+            Remote-Groups: ""
+            Remote-Name: ""
+            Remote-Email: ""
+      forward-auth:
+        uri: "http://appcenter.internal:8080/api/authz/forward-auth"
+        request_headers:
+          - Cookie
+          - Authorization
+          - X-Forwarded-For
+        upstream_headers:
+          - Remote-User
+          - Remote-Groups
+          - Remote-Name
+          - Remote-Email
+        client_headers:
+          - Location
+    upstream:
+      type: roundrobin
+      nodes:
+        "project-a:8080": 1
+
+  - uri: /public/*
+    upstream:
+      type: roundrobin
+      nodes:
+        "appcenter.internal:8080": 1

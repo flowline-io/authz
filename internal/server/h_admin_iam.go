@@ -1,0 +1,372 @@
+package server
+
+import (
+	"io"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/bytedance/sonic"
+	"github.com/gofiber/fiber/v3"
+	"github.com/google/uuid"
+
+	"appcenter/internal/ent"
+	"appcenter/internal/ent/accessrule"
+	"appcenter/internal/ent/auditlog"
+	"appcenter/internal/ent/connection"
+	"appcenter/internal/ent/oidcclient"
+	"appcenter/internal/ent/projectbinding"
+	"appcenter/internal/ent/signingkey"
+	"appcenter/internal/ent/webhookevent"
+	"appcenter/internal/store"
+	"appcenter/internal/views/admin"
+	"appcenter/internal/views/viewmodel"
+	"appcenter/pkg/event"
+	"appcenter/pkg/httpx"
+	"appcenter/pkg/iam/access"
+	"appcenter/pkg/iam/authn"
+	"appcenter/pkg/iam/session"
+	"appcenter/pkg/redact"
+	"appcenter/pkg/webhook"
+)
+
+// ---------- Access rules ----------
+
+func (h *Admin) Rules(c fiber.Ctx) error {
+	a := h.App
+	rows, err := a.Store.Ent.AccessRule.Query().Order(ent.Asc(accessrule.FieldPriority)).All(c.Context())
+	if err != nil {
+		return err
+	}
+	d := viewmodel.RulesData{SimURL: "/admin/rules/simulate"}
+	d.ResourcePage = viewmodel.ResourcePage{Page: page(a, c, "访问控制规则", "rules"),
+		Columns: []string{"优先级", "启用", "描述", "domains", "resources", "methods", "networks", "subjects", "策略"}}
+	for _, r := range rows {
+		toggle := "停用"
+		if !r.Enabled {
+			toggle = "启用"
+		}
+		d.Rows = append(d.Rows, viewmodel.AdminRow{
+			Cells: []string{strconv.Itoa(r.Priority), strconv.FormatBool(r.Enabled), r.Description, strings.Join(r.Domains, ", "), strings.Join(r.Resources, ", "),
+				strings.Join(r.Methods, ", "), strings.Join(r.Networks, ", "), strings.Join(r.Subjects, ", "), string(r.Policy)},
+			Actions: []viewmodel.Action{
+				{Label: "上移", URL: "/admin/rules/" + r.ID.String() + "/up", Kind: "secondary"},
+				{Label: "下移", URL: "/admin/rules/" + r.ID.String() + "/down", Kind: "secondary"},
+				{Label: toggle, URL: "/admin/rules/" + r.ID.String() + "/toggle", Kind: "secondary"},
+				{Label: "删除", URL: "/admin/rules/" + r.ID.String() + "/delete", Kind: "danger"},
+			},
+		})
+	}
+	d.CreateURL = "/admin/rules"
+	d.CreateText = "新建规则"
+	d.Fields = []viewmodel.Field{
+		{Name: "priority", Label: "优先级（小者先匹配）", Type: "number", Value: "100"},
+		{Name: "description", Label: "描述"},
+		{Name: "domains", Label: "domains（支持 * 通配）"},
+		{Name: "resources", Label: "resources（URI 路径正则）", Placeholder: "^/admin/.*"},
+		{Name: "methods", Label: "methods"},
+		{Name: "networks", Label: "networks（CIDR）"},
+		{Name: "subjects", Label: "subjects", Placeholder: "group:project_a_admins, user:alice"},
+		{Name: "policy", Label: "策略", Type: "select", Options: []string{"two_factor", "one_factor", "bypass", "deny"}},
+		{Name: "allow_header_authorization", Label: "允许 Basic Header 无状态 1FA", Type: "checkbox"},
+		{Name: "enabled", Label: "启用", Type: "checkbox", Value: "1"},
+	}
+	return Render(c, 200, admin.Rules(d))
+}
+
+func (h *Admin) RuleCreate(c fiber.Ctx) error {
+	a := h.App
+	rule := access.Rule{Resources: splitList(c.FormValue("resources")), Networks: splitList(c.FormValue("networks"))}
+	if _, err := access.Compile([]access.Rule{{Enabled: true, Resources: rule.Resources, Networks: rule.Networks}}); err != nil {
+		return back(c, "/admin/rules", "err", err.Error())
+	}
+	_, err := a.Store.Ent.AccessRule.Create().SetPriority(atoi(c.FormValue("priority"), 100)).SetDescription(c.FormValue("description")).
+		SetDomains(splitList(c.FormValue("domains"))).SetResources(rule.Resources).SetMethods(splitList(strings.ToUpper(c.FormValue("methods")))).
+		SetNetworks(rule.Networks).SetSubjects(splitList(c.FormValue("subjects"))).SetPolicy(accessrule.Policy(c.FormValue("policy"))).
+		SetAllowHeaderAuthorization(checked(c, "allow_header_authorization")).SetEnabled(checked(c, "enabled")).Save(c.Context())
+	if err != nil {
+		return back(c, "/admin/rules", "err", "保存失败: "+err.Error())
+	}
+	_ = a.ReloadRules(c.Context())
+	h.auditOp(c, "rule_create")
+	return back(c, "/admin/rules", "ok", "已创建")
+}
+
+func (h *Admin) RuleAction(c fiber.Ctx) error {
+	a := h.App
+	id, err := uuid.Parse(c.Params("id"))
+	if err != nil {
+		return back(c, "/admin/rules", "err", "无效 ID")
+	}
+	switch c.Params("op") {
+	case "delete":
+		_ = a.Store.Ent.AccessRule.DeleteOneID(id).Exec(c.Context())
+	case "toggle":
+		if r, err := a.Store.Ent.AccessRule.Get(c.Context(), id); err == nil {
+			_ = a.Store.Ent.AccessRule.UpdateOneID(id).SetEnabled(!r.Enabled).Exec(c.Context())
+		}
+	case "up", "down":
+		if r, err := a.Store.Ent.AccessRule.Get(c.Context(), id); err == nil {
+			delta := -1
+			if c.Params("op") == "down" {
+				delta = 1
+			}
+			_ = a.Store.Ent.AccessRule.UpdateOneID(id).SetPriority(r.Priority + delta).Exec(c.Context())
+		}
+	}
+	_ = a.ReloadRules(c.Context())
+	h.auditOp(c, "rule_"+c.Params("op"))
+	return back(c, "/admin/rules", "ok", "已更新")
+}
+
+// RuleSimulate 策略模拟测试器。
+func (h *Admin) RuleSimulate(c fiber.Ctx) error {
+	a := h.App
+	req, err := access.RequestFromURL(c.FormValue("url"), c.FormValue("method"), c.FormValue("ip"))
+	if err != nil {
+		return Render(c, 200, admin.SimFragment(viewmodel.SimResult{Decision: "invalid url"}))
+	}
+	var s *session.SessionState
+	if un := strings.TrimSpace(c.FormValue("username")); un != "" {
+		if u, err := a.IAM.FindUser(c.Context(), un); err == nil {
+			s = &session.SessionState{UserID: u.ID.String(), Username: u.Username, UserScope: string(u.UserScope), Groups: store.GroupSlugs(u), AuthenticationLevel: session.LevelOneFactor}
+			if c.FormValue("level") == "2" {
+				s.AuthenticationLevel = session.LevelTwoFactor
+			}
+		}
+	}
+	res := a.Rules.Evaluate(req, s)
+	return Render(c, 200, admin.SimFragment(viewmodel.SimResult{Decision: res.Decision.String(), Policy: string(res.Policy), RuleID: res.RuleID}))
+}
+
+// ---------- OIDC clients ----------
+
+func (h *Admin) OIDCClients(c fiber.Ctx) error {
+	a := h.App
+	rows, err := a.Store.Ent.OIDCClient.Query().Order(oidcclient.ByClientID()).All(c.Context())
+	if err != nil {
+		return err
+	}
+	p := viewmodel.ResourcePage{Page: page(a, c, "OIDC 客户端", "oidc"),
+		Columns: []string{"Client ID", "项目", "类型", "redirect_uris", "策略", "PKCE", "启用"}}
+	for _, r := range rows {
+		p.Rows = append(p.Rows, viewmodel.AdminRow{
+			Cells:   []string{r.ClientID, r.ProjectID, string(r.ClientType), strings.Join(r.RedirectUris, ", "), string(r.AuthorizationPolicy), strconv.FormatBool(r.RequirePkce), strconv.FormatBool(r.Enabled)},
+			Actions: []viewmodel.Action{{Label: "删除", URL: "/admin/oidc-clients/" + r.ID.String() + "/delete", Kind: "danger"}},
+		})
+	}
+	keys, _ := a.Store.Ent.SigningKey.Query().Order(ent.Desc(signingkey.FieldCreatedAt)).All(c.Context())
+	for _, k := range keys {
+		p.Rows = append(p.Rows, viewmodel.AdminRow{Cells: []string{"[签名密钥] " + k.ID, string(k.Algorithm), string(k.Status), ftp(k.ExpiresAt), "", "", ""}})
+	}
+	p.Extra = []viewmodel.Action{{Label: "轮换 OIDC 签名密钥", URL: "/admin/oidc-clients/rotate-keys"}}
+	p.CreateURL = "/admin/oidc-clients"
+	p.Fields = []viewmodel.Field{
+		{Name: "client_id", Label: "Client ID", Required: true},
+		{Name: "name", Label: "名称"},
+		{Name: "project_id", Label: "项目 ID"},
+		{Name: "client_type", Label: "类型", Type: "select", Options: []string{"confidential", "public"}},
+		{Name: "redirect_uris", Label: "redirect_uris（逗号分隔，精确匹配）", Required: true},
+		{Name: "scopes", Label: "scopes", Value: "openid, profile, email, groups"},
+		{Name: "authorization_policy", Label: "授权策略", Type: "select", Options: []string{"one_factor", "two_factor"}},
+		{Name: "consent_mode", Label: "Consent", Type: "select", Options: []string{"implicit", "explicit"}},
+	}
+	return Render(c, 200, admin.Resource(p))
+}
+
+func (h *Admin) OIDCClientCreate(c fiber.Ctx) error {
+	a := h.App
+	id := uuid.New()
+	ctype := oidcclient.ClientTypeConfidential
+	if c.FormValue("client_type") == "public" {
+		ctype = oidcclient.ClientTypePublic
+	}
+	policy := oidcclient.AuthorizationPolicyOneFactor
+	if c.FormValue("authorization_policy") == "two_factor" {
+		policy = oidcclient.AuthorizationPolicyTwoFactor
+	}
+	consent := oidcclient.ConsentModeImplicit
+	if c.FormValue("consent_mode") == "explicit" {
+		consent = oidcclient.ConsentModeExplicit
+	}
+	secret, _ := authn.RandomSecret(32)
+	cr := a.Store.Ent.OIDCClient.Create().SetID(id).SetClientID(strings.TrimSpace(c.FormValue("client_id"))).SetName(c.FormValue("name")).
+		SetProjectID(c.FormValue("project_id")).SetClientType(ctype).SetRedirectUris(splitList(c.FormValue("redirect_uris"))).
+		SetScopes(splitList(c.FormValue("scopes"))).SetAuthorizationPolicy(policy).SetConsentMode(consent).SetRequirePkce(true)
+	if ctype == oidcclient.ClientTypeConfidential {
+		env, err := a.Cipher.Seal(id.String(), []byte(secret))
+		if err != nil {
+			return err
+		}
+		cr.SetClientSecretEncrypted(env.Ciphertext).SetDekEncrypted(env.EncryptedDEK).SetKeyVersion(env.KeyVersion)
+	}
+	if _, err := cr.Save(c.Context()); err != nil {
+		return back(c, "/admin/oidc-clients", "err", "保存失败: "+err.Error())
+	}
+	h.auditOp(c, "oidc_client_create")
+	if ctype == oidcclient.ClientTypeConfidential {
+		return Render(c, 200, admin.Secret(viewmodel.SecretNotice{Page: page(a, c, "OIDC 客户端已创建", "oidc"), Title: "Client Secret",
+			Items: map[string]string{"client_id": c.FormValue("client_id"), "client_secret": secret}, Back: "/admin/oidc-clients"}))
+	}
+	return back(c, "/admin/oidc-clients", "ok", "已创建")
+}
+
+func (h *Admin) OIDCClientDelete(c fiber.Ctx) error {
+	if id, err := uuid.Parse(c.Params("id")); err == nil {
+		_ = h.App.Store.Ent.OIDCClient.DeleteOneID(id).Exec(c.Context())
+	}
+	h.auditOp(c, "oidc_client_delete")
+	return back(c, "/admin/oidc-clients", "ok", "已删除")
+}
+
+func (h *Admin) RotateKeys(c fiber.Ctx) error {
+	if _, err := h.App.IAM.RotateKey(c.Context(), "EdDSA"); err != nil {
+		return back(c, "/admin/oidc-clients", "err", "轮换失败: "+err.Error())
+	}
+	h.auditOp(c, "oidc_key_rotate")
+	return back(c, "/admin/oidc-clients", "ok", "签名密钥已轮换，旧密钥降级为 verify_only")
+}
+
+// ---------- Webhooks ----------
+
+func (h *Admin) Webhooks(c fiber.Ctx) error {
+	a := h.App
+	rows, err := a.Store.Ent.WebhookEvent.Query().Order(ent.Desc(webhookevent.FieldCreatedAt)).Limit(200).All(c.Context())
+	if err != nil {
+		return err
+	}
+	p := viewmodel.ResourcePage{Page: page(a, c, "Webhook 事件中心", "webhooks"),
+		Columns: []string{"时间", "Event ID", "类型", "external_account_id", "项目", "状态", "重试", "最近错误"}}
+	for _, r := range rows {
+		row := viewmodel.AdminRow{Cells: []string{ft(r.CreatedAt), r.EventID, r.EventType, r.ExternalAccountID, r.ProjectID, string(r.DeliveryStatus), strconv.Itoa(r.RetryCount), r.LastError}}
+		if r.DeliveryStatus == webhookevent.DeliveryStatusDead || r.DeliveryStatus == webhookevent.DeliveryStatusFailed {
+			row.Actions = []viewmodel.Action{{Label: "重放", URL: "/admin/webhooks/" + r.ID.String() + "/replay"}}
+		}
+		p.Rows = append(p.Rows, row)
+	}
+	return Render(c, 200, admin.Resource(p))
+}
+
+func (h *Admin) WebhookReplay(c fiber.Ctx) error {
+	a := h.App
+	id, err := uuid.Parse(c.Params("id"))
+	if err != nil {
+		return back(c, "/admin/webhooks", "err", "无效 ID")
+	}
+	ev, err := a.Webhooks.Event(c.Context(), id)
+	if err != nil {
+		return back(c, "/admin/webhooks", "err", "事件不存在")
+	}
+	msg := webhook.InboundMessage{EventID: ev.EventID, AppID: ev.AppID.String(), EventType: ev.EventType, ExternalAccountID: ev.ExternalAccountID,
+		Payload: ev.Payload, ReceivedAt: time.Now().Unix(), ReplayOf: ev.ID.String(), OnlyProject: ev.ProjectID}
+	if ev.ConnectionID != nil {
+		msg.ConnectionID = ev.ConnectionID.String()
+	}
+	b, _ := sonic.Marshal(msg)
+	if _, err := a.Bus.Publish(event.TopicWebhookInbound, b, map[string]string{"replay": "1"}); err != nil {
+		return back(c, "/admin/webhooks", "err", "重放入队失败")
+	}
+	_ = a.Store.Ent.WebhookEvent.UpdateOneID(id).SetDeliveryStatus(webhookevent.DeliveryStatusPending).Exec(c.Context())
+	h.auditOp(c, "webhook_replay")
+	return back(c, "/admin/webhooks", "ok", "已提交重放")
+}
+
+// ---------- Audit ----------
+
+func (h *Admin) Audit(c fiber.Ctx) error {
+	a := h.App
+	f := viewmodel.AuditFilter{Actor: c.Query("actor"), Project: c.Query("project"), Level: c.Query("level"), Action: c.Query("action")}
+	q := a.Store.Ent.AuditLog.Query().Order(ent.Desc(auditlog.FieldCreatedAt)).Limit(200)
+	if f.Actor != "" {
+		q.Where(auditlog.Or(auditlog.ActorUserIDEQ(f.Actor), auditlog.ActorUsernameEQ(f.Actor)))
+	}
+	if f.Project != "" {
+		q.Where(auditlog.ProjectIDEQ(f.Project))
+	}
+	if f.Level != "" {
+		q.Where(auditlog.AuthLevelEQ(auditlog.AuthLevel(f.Level)))
+	}
+	if f.Action != "" {
+		q.Where(auditlog.ActionTypeEQ(auditlog.ActionType(f.Action)))
+	}
+	rows, err := q.All(c.Context())
+	if err != nil {
+		return err
+	}
+	var out []viewmodel.AdminRow
+	for _, r := range rows {
+		summary, _ := sonic.Marshal(r.RequestSummary)
+		out = append(out, viewmodel.AdminRow{Cells: []string{ft(r.CreatedAt), string(r.ActionType), r.Action, r.ActorUsername, string(r.AuthLevel), r.ProjectID, r.MatchedRuleID, r.ClientIP, strconv.Itoa(r.StatusCode), strconv.FormatInt(r.LatencyMs, 10) + "ms", string(redact.Body(summary))}})
+	}
+	cols := []string{"时间", "类型", "动作", "操作人", "认证等级", "项目", "命中规则", "IP", "状态码", "耗时", "摘要"}
+	return Render(c, 200, admin.Audit(page(a, c, "审计日志", "audit"), f, cols, out))
+}
+
+// ---------- Playground ----------
+
+func (h *Admin) playgroundTargets(c fiber.Ctx) []string {
+	a := h.App
+	allowed := allowedProjects(sess(c))
+	q := a.Store.Ent.ProjectBinding.Query()
+	bs, _ := q.All(c.Context())
+	seen := map[string]bool{}
+	var out []string
+	for _, b := range bs {
+		if allowed != nil && !allowed[b.ProjectID] {
+			continue
+		}
+		k := b.ProjectID + "|" + string(b.TargetType) + "|" + b.TargetID
+		if !seen[k] {
+			seen[k] = true
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+func (h *Admin) Playground(c fiber.Ctx) error {
+	return Render(c, 200, admin.Playground(viewmodel.PlaygroundData{Page: page(h.App, c, "API 调试沙盒", "playground"), Targets: h.playgroundTargets(c)}))
+}
+
+func (h *Admin) PlaygroundRun(c fiber.Ctx) error {
+	d := viewmodel.PlaygroundData{Page: page(h.App, c, "API 调试沙盒", "playground"), Targets: h.playgroundTargets(c)}
+	parts := strings.SplitN(c.FormValue("target"), "|", 3)
+	if len(parts) != 3 {
+		d.Status = "请选择目标"
+		return Render(c, 200, admin.Playground(d))
+	}
+	// 服务端再次校验项目归属，防止越权
+	ok := false
+	for _, t := range d.Targets {
+		if t == c.FormValue("target") {
+			ok = true
+		}
+	}
+	if !ok {
+		return c.Status(403).SendString("无权调试该目标")
+	}
+	method := strings.ToUpper(c.FormValue("method"))
+	if method == "" {
+		method = http.MethodGet
+	}
+	path, query := c.FormValue("path"), ""
+	if i := strings.Index(path, "?"); i >= 0 {
+		path, query = path[:i], path[i+1:]
+	}
+	resp, _, err := h.Proxy.Execute(c.Context(), parts[0], parts[1], parts[2], &httpx.Request{Method: method, Path: path, RawQuery: query, Header: http.Header{}, Body: []byte(c.FormValue("body"))})
+	if err != nil {
+		d.Status = "错误"
+		d.Result = err.Error()
+	} else {
+		defer resp.Close()
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 256*1024))
+		d.Status = strconv.Itoa(resp.StatusCode)
+		d.Result = string(redact.Body(b))
+	}
+	h.auditOp(c, "playground_run")
+	return Render(c, 200, admin.Playground(d))
+}
+
+var _ = projectbinding.FieldID
+var _ = connection.FieldID

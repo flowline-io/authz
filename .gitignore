@@ -1,0 +1,8 @@
+/bin/
+*.exe
+*.log
+.env
+secrets/
+kek*
+!**/keyrotate*
+coverage.out

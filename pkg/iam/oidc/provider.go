@@ -1,0 +1,582 @@
+// Package oidc 实现轻量 OIDC 1.0 Provider（AuthCode+PKCE S256、EdDSA/RS256、JWKS、Revoke、SLO），不依赖 fosite/dex。
+package oidc
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/bytedance/sonic"
+
+	"appcenter/pkg/iam/session"
+)
+
+// Client OIDC 客户端视图。
+type Client struct {
+	ClientID            string
+	ClientSecretHash    string // sha256 hex，public 客户端为空
+	ClientType          string
+	RedirectURIs        []string
+	PostLogoutRedirects []string
+	Scopes              []string
+	RequirePKCE         bool
+	AuthorizationPolicy string // one_factor | two_factor
+	ConsentMode         string // implicit | explicit
+	Enabled             bool
+	ProjectID           string
+}
+
+// AuthCode 授权码数据。
+type AuthCode struct {
+	ClientID      string            `json:"client_id"`
+	UserID        string            `json:"user_id"`
+	Username      string            `json:"username"`
+	Email         string            `json:"email"`
+	Name          string            `json:"name"`
+	Groups        []string          `json:"groups"`
+	RedirectURI   string            `json:"redirect_uri"`
+	Scope         string            `json:"scope"`
+	Nonce         string            `json:"nonce"`
+	CodeChallenge string            `json:"code_challenge"`
+	Level         session.AuthLevel `json:"level"`
+	AMR           []string          `json:"amr"`
+	AuthTime      time.Time         `json:"auth_time"`
+	SessionID     string            `json:"session_id"`
+}
+
+// RefreshGrant 刷新令牌数据。
+type RefreshGrant struct {
+	ClientID string            `json:"client_id"`
+	UserID   string            `json:"user_id"`
+	Username string            `json:"username"`
+	Email    string            `json:"email"`
+	Name     string            `json:"name"`
+	Groups   []string          `json:"groups"`
+	Scope    string            `json:"scope"`
+	Level    session.AuthLevel `json:"level"`
+	AMR      []string          `json:"amr"`
+	AuthTime time.Time         `json:"auth_time"`
+}
+
+// AccessGrant 访问令牌数据（不透明令牌，存 Redis）。
+type AccessGrant struct {
+	ClientID string            `json:"client_id"`
+	UserID   string            `json:"user_id"`
+	Username string            `json:"username"`
+	Email    string            `json:"email"`
+	Name     string            `json:"name"`
+	Groups   []string          `json:"groups"`
+	Scope    string            `json:"scope"`
+	Level    session.AuthLevel `json:"level"`
+	Exp      int64             `json:"exp"`
+}
+
+// StoredKey 签名密钥存储视图。
+type StoredKey struct {
+	KID        string
+	Algorithm  string
+	PublicPEM  string
+	PrivatePEM string
+	Status     string
+	ExpiresAt  *time.Time
+}
+
+// ClientStore 客户端存储。
+type ClientStore interface {
+	GetClient(ctx context.Context, clientID string) (*Client, error)
+}
+
+// KeyStore 签名密钥存储。
+type KeyStore interface {
+	ListVerifiableKeys(ctx context.Context) ([]StoredKey, error)
+	ActiveKey(ctx context.Context) (*StoredKey, error)
+	RotateKey(ctx context.Context, algorithm string) (*StoredKey, error)
+}
+
+// GrantStore 授权码/令牌临时存储（Redis，一次性消费）。
+type GrantStore interface {
+	Put(ctx context.Context, kind, key string, value []byte, ttl time.Duration) error
+	Take(ctx context.Context, kind, key string) ([]byte, error) // 取出并删除；不存在返回 nil, nil
+	Get(ctx context.Context, kind, key string) ([]byte, error)
+	Delete(ctx context.Context, kind, key string) error
+}
+
+// UserLookup 用于 userinfo 与刷新时检查用户状态。
+type UserLookup interface {
+	UserActive(ctx context.Context, userID string) (bool, error)
+}
+
+type Config struct {
+	Issuer         string
+	AccessTokenTTL time.Duration
+	IDTokenTTL     time.Duration
+	RefreshTTL     time.Duration
+	AuthCodeTTL    time.Duration
+}
+
+// Provider OIDC Provider。
+type Provider struct {
+	cfg     Config
+	clients ClientStore
+	keys    KeyStore
+	grants  GrantStore
+	users   UserLookup
+}
+
+func NewProvider(cfg Config, clients ClientStore, keys KeyStore, grants GrantStore, users UserLookup) *Provider {
+	if cfg.AccessTokenTTL <= 0 {
+		cfg.AccessTokenTTL = time.Hour
+	}
+	if cfg.IDTokenTTL <= 0 {
+		cfg.IDTokenTTL = time.Hour
+	}
+	if cfg.RefreshTTL <= 0 {
+		cfg.RefreshTTL = 30 * 24 * time.Hour
+	}
+	if cfg.AuthCodeTTL <= 0 {
+		cfg.AuthCodeTTL = 5 * time.Minute
+	}
+	cfg.Issuer = strings.TrimRight(cfg.Issuer, "/")
+	return &Provider{cfg: cfg, clients: clients, keys: keys, grants: grants, users: users}
+}
+
+func (p *Provider) Issuer() string { return p.cfg.Issuer }
+
+// Error OAuth 错误。
+type Error struct {
+	Code        string `json:"error"`
+	Description string `json:"error_description,omitempty"`
+	Status      int    `json:"-"`
+}
+
+func (e *Error) Error() string { return e.Code + ": " + e.Description }
+
+func oerr(code, desc string, status int) *Error {
+	return &Error{Code: code, Description: desc, Status: status}
+}
+
+// Discovery 文档。
+func (p *Provider) Discovery() map[string]any {
+	i := p.cfg.Issuer
+	return map[string]any{
+		"issuer":                                i,
+		"authorization_endpoint":                i + "/oauth2/authorize",
+		"token_endpoint":                        i + "/oauth2/token",
+		"userinfo_endpoint":                     i + "/oauth2/userinfo",
+		"jwks_uri":                              i + "/.well-known/jwks.json",
+		"introspection_endpoint":                i + "/oauth2/introspect",
+		"revocation_endpoint":                   i + "/oauth2/revoke",
+		"end_session_endpoint":                  i + "/oauth2/logout",
+		"response_types_supported":              []string{"code"},
+		"grant_types_supported":                 []string{"authorization_code", "refresh_token"},
+		"subject_types_supported":               []string{"public"},
+		"id_token_signing_alg_values_supported": []string{"EdDSA", "RS256"},
+		"scopes_supported":                      []string{"openid", "profile", "email", "groups", "offline_access"},
+		"token_endpoint_auth_methods_supported": []string{"client_secret_basic", "client_secret_post", "none"},
+		"code_challenge_methods_supported":      []string{"S256"},
+		"acr_values_supported":                  []string{"one_factor", "two_factor"},
+		"claims_supported":                      []string{"sub", "iss", "aud", "exp", "iat", "nonce", "acr", "amr", "auth_time", "preferred_username", "email", "name", "groups"},
+	}
+}
+
+// JWKS 返回 active + verify_only 公钥。
+func (p *Provider) JWKS(ctx context.Context) (map[string]any, error) {
+	keys, err := p.keys.ListVerifiableKeys(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := []JWK{}
+	for _, k := range keys {
+		if k.Status == "retired" {
+			continue
+		}
+		j, err := PublicJWK(k.KID, k.Algorithm, k.PublicPEM)
+		if err != nil {
+			continue
+		}
+		out = append(out, j)
+	}
+	return map[string]any{"keys": out}, nil
+}
+
+// AuthorizeRequest 授权请求参数。
+type AuthorizeRequest struct {
+	ResponseType        string
+	ClientID            string
+	RedirectURI         string
+	Scope               string
+	State               string
+	Nonce               string
+	CodeChallenge       string
+	CodeChallengeMethod string
+	ACRValues           string
+	Prompt              string
+}
+
+type AuthorizeOutcome int
+
+const (
+	OutcomeIssueCode AuthorizeOutcome = iota
+	OutcomeLoginRequired
+	OutcomeStepUpRequired
+	OutcomeConsentRequired
+)
+
+// AuthorizeResult 授权结果。
+type AuthorizeResult struct {
+	Outcome  AuthorizeOutcome
+	Client   *Client
+	Redirect string // 成功或错误重定向
+	ACR      string
+}
+
+func contains(xs []string, x string) bool {
+	for _, v := range xs {
+		if v == x {
+			return true
+		}
+	}
+	return false
+}
+
+func appendQuery(base string, kv map[string]string) string {
+	u, err := url.Parse(base)
+	if err != nil {
+		return base
+	}
+	q := u.Query()
+	for k, v := range kv {
+		if v != "" {
+			q.Set(k, v)
+		}
+	}
+	u.RawQuery = q.Encode()
+	return u.String()
+}
+
+// RequiredACR 计算要求的认证等级。
+func RequiredACR(c *Client, acrValues string) string {
+	for _, v := range strings.Fields(acrValues) {
+		if v == "two_factor" || v == "2" {
+			return "two_factor"
+		}
+	}
+	if c.AuthorizationPolicy == "two_factor" {
+		return "two_factor"
+	}
+	return "one_factor"
+}
+
+// Authorize 校验授权请求并决定下一步。consented 表示用户已确认授权。
+func (p *Provider) Authorize(ctx context.Context, req AuthorizeRequest, s *session.SessionState, sessionID string, consented bool) (*AuthorizeResult, *Error) {
+	client, err := p.clients.GetClient(ctx, req.ClientID)
+	if err != nil || client == nil || !client.Enabled {
+		return nil, oerr("invalid_client", "未知或已禁用的 client_id", 400)
+	}
+	if req.RedirectURI == "" || !contains(client.RedirectURIs, req.RedirectURI) {
+		return nil, oerr("invalid_request", "redirect_uri 不在白名单中", 400)
+	}
+	redirectErr := func(code, desc string) (*AuthorizeResult, *Error) {
+		return &AuthorizeResult{Client: client, Redirect: appendQuery(req.RedirectURI, map[string]string{"error": code, "error_description": desc, "state": req.State})}, nil
+	}
+	if req.ResponseType != "code" {
+		return redirectErr("unsupported_response_type", "仅支持 response_type=code")
+	}
+	scopes := strings.Fields(req.Scope)
+	if !contains(scopes, "openid") {
+		return redirectErr("invalid_scope", "缺少 openid scope")
+	}
+	if client.RequirePKCE || client.ClientType == "public" || req.CodeChallenge != "" {
+		if req.CodeChallenge == "" || req.CodeChallengeMethod != "S256" {
+			return redirectErr("invalid_request", "必须使用 PKCE code_challenge_method=S256")
+		}
+	}
+	acr := RequiredACR(client, req.ACRValues)
+	level := session.LevelNone
+	if s != nil {
+		level = s.AuthenticationLevel
+	}
+	if level < session.LevelOneFactor || req.Prompt == "login" {
+		return &AuthorizeResult{Outcome: OutcomeLoginRequired, Client: client, ACR: acr}, nil
+	}
+	if acr == "two_factor" && level < session.LevelTwoFactor {
+		return &AuthorizeResult{Outcome: OutcomeStepUpRequired, Client: client, ACR: acr}, nil
+	}
+	if client.ConsentMode == "explicit" && !consented {
+		return &AuthorizeResult{Outcome: OutcomeConsentRequired, Client: client, ACR: acr}, nil
+	}
+	code, err := randomString(32)
+	if err != nil {
+		return nil, oerr("server_error", err.Error(), 500)
+	}
+	ac := AuthCode{
+		ClientID: client.ClientID, UserID: s.UserID, Username: s.Username, Email: s.Email, Name: s.DisplayName,
+		Groups: s.Groups, RedirectURI: req.RedirectURI, Scope: strings.Join(scopes, " "), Nonce: req.Nonce,
+		CodeChallenge: req.CodeChallenge, Level: level, AMR: s.AuthMethods, AuthTime: s.FirstFactorAt, SessionID: sessionID,
+	}
+	b, _ := sonic.Marshal(ac)
+	if err := p.grants.Put(ctx, "code", hashKey(code), b, p.cfg.AuthCodeTTL); err != nil {
+		return nil, oerr("server_error", err.Error(), 500)
+	}
+	return &AuthorizeResult{Outcome: OutcomeIssueCode, Client: client, Redirect: appendQuery(req.RedirectURI, map[string]string{"code": code, "state": req.State})}, nil
+}
+
+func randomString(n int) (string, error) {
+	b := make([]byte, n)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(b), nil
+}
+
+func hashKey(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return base64.RawURLEncoding.EncodeToString(sum[:])
+}
+
+// TokenRequest 令牌请求。
+type TokenRequest struct {
+	GrantType    string
+	Code         string
+	RedirectURI  string
+	CodeVerifier string
+	RefreshToken string
+	ClientID     string
+	ClientSecret string
+	Scope        string
+}
+
+// TokenResponse 令牌响应。
+type TokenResponse struct {
+	AccessToken  string `json:"access_token"`
+	TokenType    string `json:"token_type"`
+	ExpiresIn    int64  `json:"expires_in"`
+	IDToken      string `json:"id_token,omitempty"`
+	RefreshToken string `json:"refresh_token,omitempty"`
+	Scope        string `json:"scope,omitempty"`
+}
+
+func sha256hex(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return base64.RawStdEncoding.EncodeToString(sum[:])
+}
+
+// AuthenticateClient 校验客户端身份。
+func (p *Provider) AuthenticateClient(ctx context.Context, clientID, secret string) (*Client, *Error) {
+	c, err := p.clients.GetClient(ctx, clientID)
+	if err != nil || c == nil || !c.Enabled {
+		return nil, oerr("invalid_client", "客户端认证失败", 401)
+	}
+	if c.ClientType == "confidential" {
+		if secret == "" || subtle.ConstantTimeCompare([]byte(sha256hex(secret)), []byte(c.ClientSecretHash)) != 1 {
+			return nil, oerr("invalid_client", "客户端认证失败", 401)
+		}
+	}
+	return c, nil
+}
+
+// HashClientSecret 计算客户端密钥存储哈希。
+func HashClientSecret(secret string) string { return sha256hex(secret) }
+
+func acrString(l session.AuthLevel) string {
+	if l >= session.LevelTwoFactor {
+		return "two_factor"
+	}
+	return "one_factor"
+}
+
+func (p *Provider) signIDToken(ctx context.Context, c *Client, g RefreshGrant, nonce string) (string, error) {
+	sk, err := p.keys.ActiveKey(ctx)
+	if err != nil {
+		return "", err
+	}
+	k, err := ParsePrivateKey(sk.KID, sk.Algorithm, sk.PrivatePEM, sk.Status)
+	if err != nil {
+		return "", err
+	}
+	now := time.Now()
+	claims := Claims{
+		"iss": p.cfg.Issuer, "sub": g.UserID, "aud": c.ClientID,
+		"exp": now.Add(p.cfg.IDTokenTTL).Unix(), "iat": now.Unix(),
+		"acr": acrString(g.Level), "amr": g.AMR, "auth_time": g.AuthTime.Unix(),
+		"preferred_username": g.Username,
+	}
+	if nonce != "" {
+		claims["nonce"] = nonce
+	}
+	scopes := strings.Fields(g.Scope)
+	if contains(scopes, "email") && g.Email != "" {
+		claims["email"] = g.Email
+	}
+	if contains(scopes, "profile") && g.Name != "" {
+		claims["name"] = g.Name
+	}
+	if contains(scopes, "groups") {
+		claims["groups"] = g.Groups
+	}
+	return SignJWT(k, claims)
+}
+
+func (p *Provider) issue(ctx context.Context, c *Client, g RefreshGrant, nonce string, withID bool) (*TokenResponse, *Error) {
+	at, err := randomString(32)
+	if err != nil {
+		return nil, oerr("server_error", err.Error(), 500)
+	}
+	exp := time.Now().Add(p.cfg.AccessTokenTTL)
+	ag := AccessGrant{ClientID: c.ClientID, UserID: g.UserID, Username: g.Username, Email: g.Email, Name: g.Name, Groups: g.Groups, Scope: g.Scope, Level: g.Level, Exp: exp.Unix()}
+	b, _ := sonic.Marshal(ag)
+	if err := p.grants.Put(ctx, "access", hashKey(at), b, p.cfg.AccessTokenTTL); err != nil {
+		return nil, oerr("server_error", err.Error(), 500)
+	}
+	resp := &TokenResponse{AccessToken: at, TokenType: "Bearer", ExpiresIn: int64(p.cfg.AccessTokenTTL.Seconds()), Scope: g.Scope}
+	if withID {
+		idt, err := p.signIDToken(ctx, c, g, nonce)
+		if err != nil {
+			return nil, oerr("server_error", "签发 ID Token 失败: "+err.Error(), 500)
+		}
+		resp.IDToken = idt
+	}
+	if contains(strings.Fields(g.Scope), "offline_access") {
+		rt, _ := randomString(32)
+		rb, _ := sonic.Marshal(g)
+		if err := p.grants.Put(ctx, "refresh", hashKey(rt), rb, p.cfg.RefreshTTL); err != nil {
+			return nil, oerr("server_error", err.Error(), 500)
+		}
+		resp.RefreshToken = rt
+	}
+	return resp, nil
+}
+
+// Token 处理 token 端点。客户端已通过 AuthenticateClient 认证。
+func (p *Provider) Token(ctx context.Context, c *Client, req TokenRequest) (*TokenResponse, *Error) {
+	switch req.GrantType {
+	case "authorization_code":
+		raw, err := p.grants.Take(ctx, "code", hashKey(req.Code))
+		if err != nil {
+			return nil, oerr("server_error", err.Error(), 500)
+		}
+		if raw == nil {
+			return nil, oerr("invalid_grant", "授权码无效或已使用", 400)
+		}
+		var ac AuthCode
+		if err := sonic.Unmarshal(raw, &ac); err != nil {
+			return nil, oerr("invalid_grant", "授权码无效", 400)
+		}
+		if ac.ClientID != c.ClientID {
+			return nil, oerr("invalid_grant", "授权码不属于该客户端", 400)
+		}
+		if ac.RedirectURI != req.RedirectURI {
+			return nil, oerr("invalid_grant", "redirect_uri 不匹配", 400)
+		}
+		if ac.CodeChallenge != "" {
+			if req.CodeVerifier == "" {
+				return nil, oerr("invalid_grant", "缺少 code_verifier", 400)
+			}
+			sum := sha256.Sum256([]byte(req.CodeVerifier))
+			if subtle.ConstantTimeCompare([]byte(base64.RawURLEncoding.EncodeToString(sum[:])), []byte(ac.CodeChallenge)) != 1 {
+				return nil, oerr("invalid_grant", "PKCE 校验失败", 400)
+			}
+		} else if c.RequirePKCE {
+			return nil, oerr("invalid_grant", "缺少 PKCE", 400)
+		}
+		g := RefreshGrant{ClientID: c.ClientID, UserID: ac.UserID, Username: ac.Username, Email: ac.Email, Name: ac.Name, Groups: ac.Groups, Scope: ac.Scope, Level: ac.Level, AMR: ac.AMR, AuthTime: ac.AuthTime}
+		return p.issue(ctx, c, g, ac.Nonce, true)
+	case "refresh_token":
+		raw, err := p.grants.Take(ctx, "refresh", hashKey(req.RefreshToken)) // 旋转：旧 refresh token 立即失效
+		if err != nil {
+			return nil, oerr("server_error", err.Error(), 500)
+		}
+		if raw == nil {
+			return nil, oerr("invalid_grant", "refresh_token 无效", 400)
+		}
+		var g RefreshGrant
+		if err := sonic.Unmarshal(raw, &g); err != nil || g.ClientID != c.ClientID {
+			return nil, oerr("invalid_grant", "refresh_token 无效", 400)
+		}
+		if p.users != nil {
+			if ok, err := p.users.UserActive(ctx, g.UserID); err != nil || !ok {
+				return nil, oerr("invalid_grant", "用户不可用", 400)
+			}
+		}
+		if req.Scope != "" {
+			for _, s := range strings.Fields(req.Scope) {
+				if !contains(strings.Fields(g.Scope), s) {
+					return nil, oerr("invalid_scope", "scope 超出原授权范围", 400)
+				}
+			}
+			g.Scope = req.Scope
+		}
+		return p.issue(ctx, c, g, "", true)
+	}
+	return nil, oerr("unsupported_grant_type", "不支持的 grant_type", 400)
+}
+
+// UserInfo 返回用户信息。
+func (p *Provider) UserInfo(ctx context.Context, accessToken string) (map[string]any, *Error) {
+	ag, err := p.accessGrant(ctx, accessToken)
+	if err != nil || ag == nil {
+		return nil, oerr("invalid_token", "访问令牌无效", 401)
+	}
+	out := map[string]any{"sub": ag.UserID, "preferred_username": ag.Username, "acr": acrString(ag.Level)}
+	scopes := strings.Fields(ag.Scope)
+	if contains(scopes, "email") {
+		out["email"] = ag.Email
+	}
+	if contains(scopes, "profile") {
+		out["name"] = ag.Name
+	}
+	if contains(scopes, "groups") {
+		out["groups"] = ag.Groups
+	}
+	return out, nil
+}
+
+func (p *Provider) accessGrant(ctx context.Context, token string) (*AccessGrant, error) {
+	raw, err := p.grants.Get(ctx, "access", hashKey(token))
+	if err != nil || raw == nil {
+		return nil, err
+	}
+	var ag AccessGrant
+	if err := sonic.Unmarshal(raw, &ag); err != nil {
+		return nil, err
+	}
+	return &ag, nil
+}
+
+// Introspect 令牌 introspection。
+func (p *Provider) Introspect(ctx context.Context, token string) map[string]any {
+	if ag, err := p.accessGrant(ctx, token); err == nil && ag != nil {
+		return map[string]any{"active": true, "client_id": ag.ClientID, "sub": ag.UserID, "username": ag.Username, "scope": ag.Scope, "exp": ag.Exp, "token_type": "Bearer", "acr": acrString(ag.Level)}
+	}
+	if raw, err := p.grants.Get(ctx, "refresh", hashKey(token)); err == nil && raw != nil {
+		var g RefreshGrant
+		if sonic.Unmarshal(raw, &g) == nil {
+			return map[string]any{"active": true, "client_id": g.ClientID, "sub": g.UserID, "username": g.Username, "scope": g.Scope}
+		}
+	}
+	return map[string]any{"active": false}
+}
+
+// Revoke 吊销访问令牌或刷新令牌。
+func (p *Provider) Revoke(ctx context.Context, token string) error {
+	_ = p.grants.Delete(ctx, "access", hashKey(token))
+	_ = p.grants.Delete(ctx, "refresh", hashKey(token))
+	return nil
+}
+
+// ValidatePostLogoutRedirect 校验登出后跳转地址。
+func (p *Provider) ValidatePostLogoutRedirect(ctx context.Context, clientID, uri string) bool {
+	if uri == "" {
+		return false
+	}
+	c, err := p.clients.GetClient(ctx, clientID)
+	if err != nil || c == nil {
+		return false
+	}
+	return contains(c.PostLogoutRedirects, uri) || contains(c.RedirectURIs, uri)
+}

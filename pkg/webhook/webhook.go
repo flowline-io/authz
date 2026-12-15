@@ -1,0 +1,130 @@
+// Package webhook 实现第三方验签、Redis 幂等、按 external_account_id 路由与统一内部 HMAC 签发。
+package webhook
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const (
+	HeaderSignature = "X-AppCenter-Signature"
+	HeaderEventTime = "X-AppCenter-Event-Time"
+	HeaderEventID   = "X-AppCenter-Event-ID"
+	MaxSkew         = 5 * time.Minute
+)
+
+var ErrBadSignature = errors.New("webhook: 签名校验失败")
+
+// VerifyUpstream 校验第三方签名。style: github_sha256 | slack_v0 | plain | none。
+func VerifyUpstream(style, secret string, h http.Header, body []byte, now time.Time) error {
+	switch style {
+	case "", "none":
+		if secret == "" {
+			return nil
+		}
+		style = "github_sha256"
+	}
+	if secret == "" {
+		return nil
+	}
+	switch style {
+	case "github_sha256":
+		name := h.Get("X-Hub-Signature-256")
+		if name == "" {
+			name = h.Get("X-Signature-256")
+		}
+		mac := hmac.New(sha256.New, []byte(secret))
+		mac.Write(body)
+		want := "sha256=" + hex.EncodeToString(mac.Sum(nil))
+		if subtle.ConstantTimeCompare([]byte(want), []byte(name)) != 1 {
+			return ErrBadSignature
+		}
+		return nil
+	case "plain":
+		mac := hmac.New(sha256.New, []byte(secret))
+		mac.Write(body)
+		want := hex.EncodeToString(mac.Sum(nil))
+		got := strings.TrimPrefix(h.Get("X-Webhook-Signature"), "sha256=")
+		if subtle.ConstantTimeCompare([]byte(want), []byte(got)) != 1 {
+			return ErrBadSignature
+		}
+		return nil
+	case "slack_v0":
+		ts := h.Get("X-Slack-Request-Timestamp")
+		sec, err := strconv.ParseInt(ts, 10, 64)
+		if err != nil || absDur(now.Sub(time.Unix(sec, 0))) > MaxSkew {
+			return ErrBadSignature
+		}
+		mac := hmac.New(sha256.New, []byte(secret))
+		mac.Write([]byte("v0:" + ts + ":"))
+		mac.Write(body)
+		want := "v0=" + hex.EncodeToString(mac.Sum(nil))
+		if subtle.ConstantTimeCompare([]byte(want), []byte(h.Get("X-Slack-Signature"))) != 1 {
+			return ErrBadSignature
+		}
+		return nil
+	}
+	return fmt.Errorf("webhook: 未知的签名样式 %s", style)
+}
+
+func absDur(d time.Duration) time.Duration {
+	if d < 0 {
+		return -d
+	}
+	return d
+}
+
+// Sign 计算内部签名：hex(HMAC-SHA256(secret, timestamp + "." + eventID + "." + body))。
+func Sign(secret, timestamp, eventID string, body []byte) string {
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write([]byte(timestamp + "." + eventID + "."))
+	mac.Write(body)
+	return "sha256=" + hex.EncodeToString(mac.Sum(nil))
+}
+
+// SignHeaders 生成内部投递请求头。
+func SignHeaders(secret, eventID string, body []byte, now time.Time) http.Header {
+	ts := strconv.FormatInt(now.Unix(), 10)
+	h := http.Header{}
+	h.Set(HeaderEventTime, ts)
+	h.Set(HeaderEventID, eventID)
+	h.Set(HeaderSignature, Sign(secret, ts, eventID, body))
+	return h
+}
+
+// Idempotency Redis SETNX 幂等去重。
+type Idempotency interface {
+	// FirstSeen 首次出现返回 true。
+	FirstSeen(ctx context.Context, key string, ttl time.Duration) (bool, error)
+}
+
+// InboundMessage 写入总线的消息。
+type InboundMessage struct {
+	EventID           string `json:"event_id"`
+	AppID             string `json:"app_id"`
+	ConnectionID      string `json:"connection_id"`
+	ExternalAccountID string `json:"external_account_id"`
+	EventType         string `json:"event_type"`
+	Payload           []byte `json:"payload"`
+	ReceivedAt        int64  `json:"received_at"`
+	ReplayOf          string `json:"replay_of,omitempty"`
+	OnlyProject       string `json:"only_project,omitempty"`
+}
+
+// DeliveryMessage DLQ 消息。
+type DeliveryMessage struct {
+	InboundMessage
+	ProjectID  string `json:"project_id"`
+	ForwardURL string `json:"forward_url"`
+	Attempts   int    `json:"attempts"`
+	LastError  string `json:"last_error"`
+}

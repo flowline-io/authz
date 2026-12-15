@@ -1,0 +1,33 @@
+ignoreGeneratedHeader = true
+severity = "warning"
+confidence = 0.8
+errorCode = 0
+warningCode = 0
+
+[rule.blank-imports]
+[rule.context-as-argument]
+[rule.context-keys-type]
+[rule.error-return]
+[rule.error-strings]
+[rule.error-naming]
+[rule.exported]
+disabled = true
+[rule.if-return]
+[rule.increment-decrement]
+[rule.var-declaration]
+[rule.package-comments]
+disabled = true
+[rule.range]
+[rule.receiver-naming]
+[rule.time-naming]
+[rule.unexported-return]
+[rule.indent-error-flow]
+[rule.errorf]
+[rule.unreachable-code]
+[rule.redefines-builtin-id]
+
+[rule.cyclomatic]
+arguments = [30]
+
+[rule.function-length]
+arguments = [120, 80]

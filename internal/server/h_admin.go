@@ -1,0 +1,176 @@
+package server
+
+import (
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/bytedance/sonic"
+	"github.com/gofiber/fiber/v3"
+
+	"appcenter/internal/ent/connection"
+	"appcenter/internal/ent/provider"
+	"appcenter/internal/ent/webhookevent"
+	"appcenter/internal/store"
+	"appcenter/internal/views/admin"
+	"appcenter/internal/views/viewmodel"
+	"appcenter/pkg/connector"
+	"appcenter/pkg/iam/session"
+)
+
+type Admin struct {
+	App   *App
+	Proxy *Proxy
+}
+
+func NewAdmin(a *App) *Admin { return &Admin{App: a, Proxy: NewProxy(a)} }
+
+func ft(t time.Time) string {
+	if t.IsZero() {
+		return "-"
+	}
+	return t.Local().Format("2006-01-02 15:04:05")
+}
+
+func ftp(t *time.Time) string {
+	if t == nil {
+		return "-"
+	}
+	return ft(*t)
+}
+
+func (h *Admin) auditOp(c fiber.Ctx, action string) {
+	s := sess(c)
+	e := store.AuditEntry{ActionType: "admin_op", Action: action, StatusCode: 200}
+	if s != nil {
+		e.ActorUserID, e.ActorUsername, e.AuthLevel = s.UserID, s.Username, s.AuthenticationLevel.String()
+	}
+	if ip, ok := c.Locals("ac.client_ip").(string); ok {
+		e.ClientIP = ip
+	}
+	h.App.Audit.Write(e)
+}
+
+func back(c fiber.Ctx, path, key, msg string) error {
+	return c.Redirect().To(path + "?" + key + "=" + url.QueryEscape(msg))
+}
+
+func atoi(s string, def int) int {
+	n, err := strconv.Atoi(strings.TrimSpace(s))
+	if err != nil {
+		return def
+	}
+	return n
+}
+
+func checked(c fiber.Ctx, name string) bool { return c.FormValue(name) == "1" }
+
+// superAdmin 判断是否超级管理员。
+func superAdmin(s *session.SessionState) bool { return s != nil && s.InGroup("super_admins") }
+
+// allowedProjects 返回用户可管理的项目；nil 表示全部。
+func allowedProjects(s *session.SessionState) map[string]bool {
+	if s == nil {
+		return map[string]bool{}
+	}
+	if s.InGroup("super_admins") || s.InGroup("security_auditors") {
+		return nil
+	}
+	out := map[string]bool{}
+	for _, g := range s.Groups {
+		if strings.HasPrefix(g, "project_") {
+			p := strings.TrimSuffix(strings.TrimSuffix(g, "_admins"), "_devs")
+			out[p] = true
+		}
+	}
+	return out
+}
+
+// ---------- Dashboard ----------
+
+func (h *Admin) Dashboard(c fiber.Ctx) error {
+	a := h.App
+	ctx := c.Context()
+	total, _ := a.Store.Ent.Connection.Query().Count(ctx)
+	active, _ := a.Store.Ent.Connection.Query().Where(connection.StatusEQ(connection.StatusActive)).Count(ctx)
+	failed, _ := a.Store.Ent.Connection.Query().Where(connection.StatusEQ(connection.StatusRefreshFailed)).Count(ctx)
+	users, _ := a.Store.Ent.User.Query().Count(ctx)
+	dead, _ := a.Store.Ent.WebhookEvent.Query().Where(webhookevent.DeliveryStatusEQ(webhookevent.DeliveryStatusDead)).Count(ctx)
+	d := viewmodel.DashboardData{Page: page(a, c, "总览大盘", "dashboard")}
+	d.Stats = []viewmodel.Stat{
+		{Label: "连接总数", Value: strconv.Itoa(total)},
+		{Label: "活跃连接", Value: strconv.Itoa(active)},
+		{Label: "刷新失败", Value: strconv.Itoa(failed)},
+		{Label: "用户数", Value: strconv.Itoa(users)},
+		{Label: "Project A 本小时请求", Value: strconv.FormatInt(a.Store.Redis.GetStat(ctx, "qps:project_a"), 10)},
+		{Label: "Project B 本小时请求", Value: strconv.FormatInt(a.Store.Redis.GetStat(ctx, "qps:project_b"), 10)},
+		{Label: "Project A 本小时 429", Value: strconv.FormatInt(a.Store.Redis.GetStat(ctx, "429:project_a"), 10)},
+		{Label: "死信 Webhook", Value: strconv.Itoa(dead)},
+	}
+	rows, _ := a.Store.Ent.Connection.Query().Where(connection.StatusEQ(connection.StatusRefreshFailed)).Limit(20).All(ctx)
+	for _, r := range rows {
+		d.FailedConns = append(d.FailedConns, viewmodel.Row{Cells: []string{r.Slug, r.ProviderID, string(r.Status), r.LastError}})
+	}
+	for _, n := range a.Notify.Recent() {
+		d.RecentNotices = append(d.RecentNotices, viewmodel.Row{Cells: []string{ft(n.Time), n.Type, n.Title}})
+	}
+	return Render(c, 200, admin.Dashboard(d))
+}
+
+// ---------- Providers ----------
+
+func (h *Admin) Providers(c fiber.Ctx) error {
+	rows, err := h.App.Store.Ent.Provider.Query().All(c.Context())
+	if err != nil {
+		return err
+	}
+	p := viewmodel.ResourcePage{Page: page(h.App, c, "服务模板 Providers", "providers"),
+		Columns: []string{"ID", "名称", "Base URL (Origin)", "认证类型", "allowed_hosts", "流式"},
+		Note:    "base_url 仅填 Origin（如 https://api.openai.com），不带路径。"}
+	for _, r := range rows {
+		p.Rows = append(p.Rows, viewmodel.AdminRow{
+			Cells:   []string{r.ID, r.Name, r.BaseURL, string(r.AuthType), strings.Join(r.AllowedHosts, ", "), strconv.FormatBool(r.StreamRequest)},
+			Actions: []viewmodel.Action{{Label: "删除", URL: "/admin/providers/" + r.ID + "/delete", Kind: "danger"}},
+		})
+	}
+	p.CreateURL = "/admin/providers"
+	p.Fields = []viewmodel.Field{
+		{Name: "id", Label: "ID", Required: true, Placeholder: "github"},
+		{Name: "name", Label: "名称", Required: true},
+		{Name: "base_url", Label: "Base URL (Origin)", Required: true, Placeholder: "https://api.github.com"},
+		{Name: "auth_type", Label: "认证类型", Type: "select", Options: []string{"oauth2", "bearer", "api_key_header", "basic"}},
+		{Name: "auth_config", Label: "auth_config (JSON)", Type: "textarea", Placeholder: `{"auth_url":"...","token_url":"...","webhook_account_id_path":"$.account.id"}`},
+		{Name: "allowed_hosts", Label: "allowed_hosts（逗号分隔）"},
+		{Name: "strip_path_prefix", Label: "strip_path_prefix（可选）"},
+		{Name: "rate_limit_qps", Label: "账号级总 QPS（0 不限）", Type: "number"},
+		{Name: "stream_request", Label: "流式直通", Type: "checkbox"},
+	}
+	return Render(c, 200, admin.Resource(p))
+}
+
+func (h *Admin) ProviderCreate(c fiber.Ctx) error {
+	base := strings.TrimSpace(c.FormValue("base_url"))
+	if err := connector.ValidateOrigin(base); err != nil {
+		return back(c, "/admin/providers", "err", err.Error())
+	}
+	var cfg map[string]any
+	if raw := strings.TrimSpace(c.FormValue("auth_config")); raw != "" {
+		if err := sonic.Unmarshal([]byte(raw), &cfg); err != nil {
+			return back(c, "/admin/providers", "err", "auth_config 不是合法 JSON")
+		}
+	}
+	cr := h.App.Store.Ent.Provider.Create().
+		SetID(strings.TrimSpace(c.FormValue("id"))).SetName(c.FormValue("name")).SetBaseURL(strings.TrimRight(base, "/")).
+		SetAuthType(provider.AuthType(c.FormValue("auth_type"))).
+		SetAllowedHosts(splitList(c.FormValue("allowed_hosts"))).SetStripPathPrefix(c.FormValue("strip_path_prefix")).
+		SetRateLimitQPS(atoi(c.FormValue("rate_limit_qps"), 0)).SetStreamRequest(checked(c, "stream_request"))
+	if cfg != nil {
+		cr.SetAuthConfig(cfg)
+	}
+	if _, err := cr.Save(c.Context()); err != nil {
+		return back(c, "/admin/providers", "err", "保存失败: "+err.Error())
+	}
+	h.auditOp(c, "provider_create")
+	return back(c, "/admin/providers", "ok", "已创建")
+}

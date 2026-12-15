@@ -1,0 +1,73 @@
+package specs
+
+import (
+	"context"
+	"net/http"
+	"time"
+
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+
+	"appcenter/pkg/iam/authn"
+)
+
+var _ = Describe("07 ForwardAuth 策略引擎与 Step-up 升阶", func() {
+	It("验证 bypass / one_factor / two_factor / deny 规则链及 1FA -> 2FA 升阶", func() {
+		ctx := context.Background()
+		app, fiberApp := newTestApp(ctx)
+		defer app.Close()
+
+		rules := []struct {
+			prio     int
+			resource string
+			policy   string
+		}{
+			{10, "^/public-bypass", "bypass"},
+			{20, "^/one/.*", "one_factor"},
+			{30, "^/two/.*", "two_factor"},
+			{40, "^/deny/.*", "deny"},
+		}
+		for _, r := range rules {
+			_, err := env.Store.Ent.AccessRule.Create().SetPriority(r.prio).SetResources([]string{r.resource}).SetPolicy(accessPolicy(r.policy)).Save(ctx)
+			Expect(err).NotTo(HaveOccurred())
+		}
+		Expect(app.ReloadRules(ctx)).To(Succeed())
+
+		u := createUser(ctx, "alice", "staff")
+		secret := enableTOTP(ctx, u)
+		b := newBrowser(fiberApp)
+		az := func(path string) *http.Response {
+			resp, _ := b.get("/api/authz/auth-request", map[string]string{"X-Original-URL": "https://app.example.com" + path, "X-Original-Method": "GET"})
+			return resp
+		}
+
+		// 匿名
+		Expect(az("/public-bypass").StatusCode).To(Equal(200))
+		r := az("/one/x")
+		Expect(r.StatusCode).To(Equal(401))
+		Expect(r.Header.Get("Location")).To(ContainSubstring("/portal/login"))
+		Expect(az("/deny/x").StatusCode).To(Equal(403))
+		Expect(az("/nomatch").StatusCode).To(Equal(403)) // 无命中默认 deny
+
+		// 1FA 登录
+		resp := b.login(u.Username, u.Password)
+		Expect(resp.StatusCode).To(BeElementOf(302, 303))
+		r = az("/one/x")
+		Expect(r.StatusCode).To(Equal(200))
+		Expect(r.Header.Get("Remote-User")).To(Equal("alice"))
+
+		// two_factor 资源：1FA 会话需要升阶
+		r = az("/two/x")
+		Expect(r.StatusCode).To(Equal(401))
+		Expect(r.Header.Get("Location")).To(ContainSubstring("/portal/2fa"))
+
+		code, err := authn.TOTPCode(secret, time.Now())
+		Expect(err).NotTo(HaveOccurred())
+		Expect(b.submitTOTP(code).StatusCode).To(BeElementOf(302, 303))
+
+		r = az("/two/x")
+		Expect(r.StatusCode).To(Equal(200))
+		Expect(r.Header.Get("Remote-Auth-Level")).To(Equal("2FA"))
+		Expect(az("/deny/x").StatusCode).To(Equal(403))
+	})
+})

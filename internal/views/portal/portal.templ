@@ -1,0 +1,254 @@
+package portal
+
+import (
+	"appcenter/internal/views/layout"
+	"appcenter/internal/views/viewmodel"
+	"strconv"
+	"time"
+)
+
+templ Login(d viewmodel.LoginData) {
+	@layout.Auth(d.Page) {
+		<h1>登录</h1>
+		<p class="muted">使用统一账号登录 AppCenter</p>
+		<form method="post" action="/portal/login">
+			<input type="hidden" name="_csrf" value={ d.CSRF }/>
+			<input type="hidden" name="rd" value={ d.RD }/>
+			<label for="username">用户名或邮箱</label>
+			<input id="username" type="text" name="username" value={ d.Username } autocomplete="username" required autofocus/>
+			<label for="password">密码</label>
+			<input id="password" type="password" name="password" autocomplete="current-password" required/>
+			<label class="flex"><input type="checkbox" name="remember" value="1"/> 记住我</label>
+			<div class="flex between mt">
+				<button class="btn" type="submit">登录</button>
+				<a href="/portal/reset">忘记密码？</a>
+			</div>
+		</form>
+	}
+}
+
+templ StepUp(d viewmodel.StepUpData) {
+	@layout.Auth(d.Page) {
+		<h1>两步验证</h1>
+		<p class="muted">该资源需要二次认证（Step-up）</p>
+		<div id="webauthn-error" class="alert alert-error" style="display:none"></div>
+		if d.HasWebAuthn {
+			<div class="mb">
+				<button id="webauthn-login" class="btn" type="button">使用 Passkey / 安全密钥验证</button>
+			</div>
+		}
+		if d.HasTOTP {
+			<form method="post" action="/portal/2fa/totp">
+				<input type="hidden" name="_csrf" value={ d.CSRF }/>
+				<input type="hidden" name="rd" value={ d.RD }/>
+				<label for="code">动态验证码（TOTP）</label>
+				<input id="code" type="text" name="code" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" maxlength="6"/>
+				<button class="btn btn-secondary mt" type="submit">验证</button>
+			</form>
+		}
+		<form method="post" action="/portal/2fa/recovery" class="mt">
+			<input type="hidden" name="_csrf" value={ d.CSRF }/>
+			<input type="hidden" name="rd" value={ d.RD }/>
+			<label for="recovery">备用恢复码（剩余 { strconv.Itoa(d.RecoveryLeft) } 个）</label>
+			<input id="recovery" type="text" name="code" autocomplete="off"/>
+			<button class="btn btn-secondary mt" type="submit">使用恢复码</button>
+		</form>
+		if !d.HasWebAuthn && !d.HasTOTP {
+			<p class="mt"><a href="/portal/security">尚未绑定任何二次认证方式，前往安全中心绑定</a></p>
+		}
+	}
+}
+
+templ Reset(p viewmodel.Page, sent bool) {
+	@layout.Auth(p) {
+		<h1>找回密码</h1>
+		if sent {
+			<div class="alert alert-info">如果账号存在，重置指引已发送至绑定邮箱或通知渠道。</div>
+		}
+		<form method="post" action="/portal/reset">
+			<input type="hidden" name="_csrf" value={ p.CSRF }/>
+			<label for="login">用户名或邮箱</label>
+			<input id="login" type="text" name="login" required/>
+			<button class="btn mt" type="submit">发送重置请求</button>
+		</form>
+		<p class="mt"><a href="/portal/login">返回登录</a></p>
+	}
+}
+
+templ ResetConfirm(p viewmodel.Page, token string) {
+	@layout.Auth(p) {
+		<h1>设置新密码</h1>
+		<form method="post" action="/portal/reset/confirm">
+			<input type="hidden" name="_csrf" value={ p.CSRF }/>
+			<input type="hidden" name="token" value={ token }/>
+			<label for="np">新密码（至少 12 位）</label>
+			<input id="np" type="password" name="password" minlength="12" required/>
+			<button class="btn mt" type="submit">保存</button>
+		</form>
+	}
+}
+
+templ Consent(d viewmodel.ConsentData) {
+	@layout.Auth(d.Page) {
+		<h1>授权确认</h1>
+		<p><strong>{ d.ClientName }</strong> 请求访问你的账号信息：</p>
+		<ul>
+			for _, s := range d.Scopes {
+				<li><code>{ s }</code></li>
+			}
+		</ul>
+		<form method="post" action={ templ.SafeURL("/oauth2/authorize?" + d.Query) }>
+			<input type="hidden" name="_csrf" value={ d.CSRF }/>
+			<input type="hidden" name="consent" value="approve"/>
+			<div class="flex mt">
+				<button class="btn" type="submit">同意授权</button>
+				<a class="btn btn-secondary" href="/portal/security">取消</a>
+			</div>
+		</form>
+	}
+}
+
+templ Message(p viewmodel.Page, title, msg string) {
+	@layout.Auth(p) {
+		<h1>{ title }</h1>
+		<p>{ msg }</p>
+	}
+}
+
+func fmtTime(t time.Time) string {
+	if t.IsZero() {
+		return "-"
+	}
+	return t.Local().Format("2006-01-02 15:04:05")
+}
+
+func fmtTimePtr(t *time.Time) string {
+	if t == nil {
+		return "-"
+	}
+	return fmtTime(*t)
+}
+
+templ Security(d viewmodel.SecurityData) {
+	@layout.Portal(d.Page) {
+		if len(d.RecoveryCodes) > 0 {
+			<div class="card">
+				<h2>恢复码（仅显示一次，请妥善保存）</h2>
+				<ul class="mono">
+					for _, c := range d.RecoveryCodes {
+						<li>{ c }</li>
+					}
+				</ul>
+			</div>
+		}
+		<div class="grid grid-2">
+			<div class="card">
+				<h2>修改密码</h2>
+				<form method="post" action="/portal/security/password">
+					<input type="hidden" name="_csrf" value={ d.CSRF }/>
+					<label>当前密码</label>
+					<input type="password" name="current" required/>
+					<label>新密码（至少 12 位）</label>
+					<input type="password" name="password" minlength="12" required/>
+					<button class="btn mt" type="submit">修改</button>
+				</form>
+			</div>
+			<div class="card">
+				<h2>TOTP 动态验证码</h2>
+				if d.TOTPEnabled {
+					<p>@statusOn()</p>
+					<form method="post" action="/portal/security/totp/disable">
+						<input type="hidden" name="_csrf" value={ d.CSRF }/>
+						<button class="btn btn-danger btn-sm" type="submit">停用 TOTP</button>
+					</form>
+				} else if d.TOTPSecret != "" {
+					<p>请在验证器 App 中添加以下密钥，然后输入 6 位验证码确认：</p>
+					<p class="mono">{ d.TOTPSecret }</p>
+					<p class="mono muted">{ d.TOTPURI }</p>
+					<form method="post" action="/portal/security/totp/confirm">
+						<input type="hidden" name="_csrf" value={ d.CSRF }/>
+						<input type="text" name="code" maxlength="6" inputmode="numeric" required/>
+						<button class="btn mt" type="submit">确认绑定</button>
+					</form>
+				} else {
+					<form method="post" action="/portal/security/totp/begin">
+						<input type="hidden" name="_csrf" value={ d.CSRF }/>
+						<button class="btn" type="submit">绑定 TOTP</button>
+					</form>
+				}
+			</div>
+		</div>
+		<div class="card">
+			<div class="flex between"><h2>Passkey 设备</h2></div>
+			<div id="webauthn-error" class="alert alert-error" style="display:none"></div>
+			<table>
+				<thead><tr><th>名称</th><th>创建时间</th><th>最近使用</th><th>状态</th><th></th></tr></thead>
+				<tbody>
+					if len(d.Passkeys) == 0 {
+						<tr><td colspan="5" class="muted">尚未绑定 Passkey</td></tr>
+					}
+					for _, k := range d.Passkeys {
+						<tr>
+							<td>{ k.Label }</td>
+							<td>{ fmtTime(k.CreatedAt) }</td>
+							<td>{ fmtTimePtr(k.LastUsedAt) }</td>
+							<td>
+								if k.Clone {
+									<span class="badge badge-red">疑似克隆</span>
+								} else {
+									<span class="badge badge-green">正常</span>
+								}
+							</td>
+							<td>
+								<form method="post" action={ templ.SafeURL("/portal/security/passkeys/" + k.ID + "/delete") }>
+									<input type="hidden" name="_csrf" value={ d.CSRF }/>
+									<button class="btn btn-danger btn-sm" type="submit">删除</button>
+								</form>
+							</td>
+						</tr>
+					}
+				</tbody>
+			</table>
+			<div class="flex mt">
+				<input id="passkey-label" type="text" placeholder="设备别名，如 YubiKey" style="max-width:240px"/>
+				<button id="webauthn-register" class="btn" type="button">绑定新 Passkey</button>
+			</div>
+		</div>
+		<div class="card">
+			<div class="flex between">
+				<h2>活跃登录会话</h2>
+				<form method="post" action="/portal/security/sessions/revoke-all">
+					<input type="hidden" name="_csrf" value={ d.CSRF }/>
+					<button class="btn btn-danger btn-sm" type="submit">下线所有其他会话</button>
+				</form>
+			</div>
+			<table>
+				<thead><tr><th>IP</th><th>客户端</th><th>等级</th><th>最近活动</th><th></th></tr></thead>
+				<tbody>
+					for _, s := range d.Sessions {
+						<tr>
+							<td>{ s.IP }</td>
+							<td class="muted">{ s.UserAgent }</td>
+							<td>{ s.Level }</td>
+							<td>{ fmtTime(s.LastSeen) }</td>
+							<td>
+								if s.Current {
+									<span class="badge badge-blue">当前会话</span>
+								} else {
+									<form method="post" action={ templ.SafeURL("/portal/security/sessions/" + s.ID + "/revoke") }>
+										<input type="hidden" name="_csrf" value={ d.CSRF }/>
+										<button class="btn btn-secondary btn-sm" type="submit">下线</button>
+									</form>
+								}
+							</td>
+						</tr>
+					}
+				</tbody>
+			</table>
+		</div>
+	}
+}
+
+templ statusOn() {
+	<span class="badge badge-green">已启用</span>
+}

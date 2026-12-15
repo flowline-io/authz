@@ -1,0 +1,606 @@
+// Package handlers 实现各路由分组的处理函数。
+package server
+
+import (
+	"strings"
+	"time"
+
+	"github.com/bytedance/sonic"
+	"github.com/gofiber/fiber/v3"
+	"github.com/google/uuid"
+
+	"appcenter/internal/ent"
+	entuser "appcenter/internal/ent/user"
+	"appcenter/internal/ent/webauthncredential"
+	"appcenter/internal/store"
+	"appcenter/internal/views/portal"
+	"appcenter/internal/views/viewmodel"
+	"appcenter/pkg/iam/authn"
+	"appcenter/pkg/iam/session"
+	"appcenter/pkg/notify"
+)
+
+type Portal struct{ App *App }
+
+func NewPortal(a *App) *Portal { return &Portal{App: a} }
+
+func (h *Portal) state(c fiber.Ctx) *session.SessionState {
+	s, _ := c.Locals("ac.session").(*session.SessionState)
+	return s
+}
+
+func (h *Portal) token(c fiber.Ctx) string {
+	s, _ := c.Locals("ac.session_token").(string)
+	return s
+}
+
+func (h *Portal) sid(c fiber.Ctx) string {
+	s, _ := c.Locals("ac.session_id").(string)
+	return s
+}
+
+func (h *Portal) ip(c fiber.Ctx) string {
+	s, _ := c.Locals("ac.client_ip").(string)
+	if s == "" {
+		return c.IP()
+	}
+	return s
+}
+
+func rdOf(c fiber.Ctx) string {
+	if v := c.FormValue("rd"); v != "" {
+		return v
+	}
+	return c.Query("rd")
+}
+
+func withRD(path, rd string) string {
+	if rd == "" {
+		return path
+	}
+	return path + "?rd=" + urlEscape(rd)
+}
+
+func urlEscape(s string) string {
+	r := strings.NewReplacer("%", "%25", " ", "%20", "&", "%26", "?", "%3F", "#", "%23", "+", "%2B", "=", "%3D")
+	_ = r
+	return queryEscape(s)
+}
+
+func (h *Portal) audit(c fiber.Ctx, action string, s *session.SessionState, username string, status int) {
+	e := store.AuditEntry{ActionType: "auth", Action: action, ActorUsername: username, StatusCode: status, ClientIP: h.ip(c)}
+	if s != nil {
+		e.ActorUserID, e.ActorUsername, e.AuthLevel = s.UserID, s.Username, s.AuthenticationLevel.String()
+	}
+	h.App.Audit.Write(e)
+}
+
+// Index /portal -> 登录或安全中心。
+func (h *Portal) Index(c fiber.Ctx) error {
+	if h.state(c) == nil {
+		return c.Redirect().To(withRD("/portal/login", c.Query("rd")))
+	}
+	rd := c.Query("rd")
+	if rd != "" {
+		return c.Redirect().To(h.App.SafeRedirect(rd, "/portal/security"))
+	}
+	return c.Redirect().To("/portal/security")
+}
+
+func (h *Portal) LoginPage(c fiber.Ctx) error {
+	if s := h.state(c); s != nil && s.AuthenticationLevel >= session.LevelOneFactor && c.Query("prompt") != "login" {
+		return c.Redirect().To(h.App.SafeRedirect(c.Query("rd"), "/portal/security"))
+	}
+	p := page(h.App, c, "登录", "")
+	return Render(c, fiber.StatusOK, portal.Login(viewmodel.LoginData{Page: p, RD: c.Query("rd")}))
+}
+
+func (h *Portal) defaultAfterLogin(s *session.SessionState) string {
+	if s.UserScope == "staff" {
+		return "/admin/"
+	}
+	return "/portal/security"
+}
+
+// Login 1FA 登录。
+func (h *Portal) Login(c fiber.Ctx) error {
+	a := h.App
+	username := strings.TrimSpace(c.FormValue("username"))
+	password := c.FormValue("password")
+	remember := c.FormValue("remember") == "1"
+	rd := rdOf(c)
+	ip := h.ip(c)
+
+	fail := func(msg string) error {
+		p := page(a, c, "登录", "")
+		p.Flash = &viewmodel.Flash{Kind: "error", Message: msg}
+		return Render(c, fiber.StatusUnauthorized, portal.Login(viewmodel.LoginData{Page: p, RD: rd, Username: username}))
+	}
+	if locked, err := a.Reg.IsLocked(c.Context(), ip, username); err == nil && locked {
+		h.audit(c, "login_locked", nil, username, 429)
+		return fail("尝试次数过多，账号已临时锁定，请稍后再试")
+	}
+	recordFail := func() {
+		if locked, _ := a.Reg.Fail(c.Context(), ip, username); locked {
+			_ = a.Notify.Notify(c.Context(), notify.Event{Type: "regulation_locked", Severity: "warn", Title: "登录失败次数超限，已临时锁定", Fields: map[string]any{"username": username, "ip": ip}})
+		}
+	}
+
+	u, err := a.IAM.FindUser(c.Context(), username)
+	if err != nil || u == nil {
+		authn.DummyVerify(password)
+		recordFail()
+		h.audit(c, "login_failed", nil, username, 401)
+		return fail("用户名或密码错误")
+	}
+	ok, _ := authn.VerifyPassword(password, u.PasswordHash)
+	if !ok || u.Status != entuser.StatusActive {
+		recordFail()
+		h.audit(c, "login_failed", nil, username, 401)
+		return fail("用户名或密码错误")
+	}
+	_ = a.Reg.Success(c.Context(), ip, username)
+
+	now := time.Now()
+	st := &session.SessionState{
+		UserID: u.ID.String(), Username: u.Username, Email: u.Email, DisplayName: u.DisplayName,
+		UserScope: string(u.UserScope), Groups: store.GroupSlugs(u),
+		AuthenticationLevel: session.LevelOneFactor, AuthMethods: []string{"pwd"},
+		FirstFactorAt: now, KeepMeLoggedIn: remember, ClientIP: ip, UserAgent: c.Get("User-Agent"),
+	}
+	// 防会话固定：若已有旧会话先销毁
+	if old := h.token(c); old != "" {
+		_ = a.Sessions.Destroy(c.Context(), old)
+	}
+	tok, err := a.Sessions.Create(c.Context(), st)
+	if err != nil {
+		return err
+	}
+	setCookie(a, c, tok, remember)
+	h.audit(c, "login_1fa", st, u.Username, 200)
+
+	hasPasskeys, _ := a.Store.Ent.WebauthnCredential.Query().Where(webauthncredential.UserIDEQ(u.ID)).Exist(c.Context())
+	has2FA := u.MfaEnabled || hasPasskeys
+	if st.UserScope == "staff" && has2FA {
+		return c.Redirect().To(withRD("/portal/2fa", rd))
+	}
+	if rd != "" {
+		return c.Redirect().To(a.SafeRedirect(rd, h.defaultAfterLogin(st)))
+	}
+	if st.UserScope == "staff" && !has2FA {
+		return c.Redirect().To("/portal/security?flash=" + queryEscape("建议尽快绑定 TOTP 或 Passkey，否则无法进入管理台"))
+	}
+	return c.Redirect().To(h.defaultAfterLogin(st))
+}
+
+func (h *Portal) Logout(c fiber.Ctx) error {
+	if tok := h.token(c); tok != "" {
+		_ = h.App.Sessions.Destroy(c.Context(), tok)
+	}
+	clearCookie(h.App, c)
+	return c.Redirect().To("/portal/login")
+}
+
+// StepUpPage 2FA / Step-up 页面。
+func (h *Portal) StepUpPage(c fiber.Ctx) error {
+	a := h.App
+	s := h.state(c)
+	rd := c.Query("rd")
+	if s == nil {
+		return c.Redirect().To(withRD("/portal/login", rd))
+	}
+	if s.AuthenticationLevel >= session.LevelTwoFactor {
+		return c.Redirect().To(a.SafeRedirect(rd, h.defaultAfterLogin(s)))
+	}
+	u, err := a.IAM.GetUser(c.Context(), mustUUID(s.UserID))
+	if err != nil {
+		return err
+	}
+	n, _ := a.Store.Ent.WebauthnCredential.Query().Where(webauthncredential.UserIDEQ(u.ID)).Count(c.Context())
+	p := page(a, c, "两步验证", "")
+	return Render(c, fiber.StatusOK, portal.StepUp(viewmodel.StepUpData{
+		Page: p, RD: rd, HasWebAuthn: n > 0, HasTOTP: u.MfaEnabled && len(u.TotpSecretEncrypted) > 0,
+		Preferred: string(u.Preferred2fa), RecoveryLeft: len(u.RecoveryCodesHash),
+	}))
+}
+
+func (h *Portal) afterSecondFactor(c fiber.Ctx, s *session.SessionState, method string) error {
+	a := h.App
+	newTok, err := a.Sessions.Elevate(c.Context(), h.token(c), h.sid(c), s, method)
+	if err != nil {
+		return err
+	}
+	setCookie(a, c, newTok, s.KeepMeLoggedIn)
+	h.audit(c, "login_2fa_"+method, s, s.Username, 200)
+	return c.Redirect().To(a.SafeRedirect(rdOf(c), h.defaultAfterLogin(s)))
+}
+
+func (h *Portal) stepUpFail(c fiber.Ctx, s *session.SessionState, msg string) error {
+	h.audit(c, "2fa_failed", s, s.Username, 401)
+	return c.Redirect().To(withRD("/portal/2fa", rdOf(c)) + "&err=" + queryEscape(msg))
+}
+
+func (h *Portal) checkLocked(c fiber.Ctx, s *session.SessionState) bool {
+	locked, err := h.App.Reg.IsLocked(c.Context(), h.ip(c), s.Username)
+	return err == nil && locked
+}
+
+func (h *Portal) regFail(c fiber.Ctx, s *session.SessionState) {
+	if locked, _ := h.App.Reg.Fail(c.Context(), h.ip(c), s.Username); locked {
+		_ = h.App.Notify.Notify(c.Context(), notify.Event{Type: "regulation_locked", Severity: "warn", Title: "二次认证失败次数超限，已临时锁定", Fields: map[string]any{"username": s.Username}})
+	}
+}
+
+// TOTP 校验。
+func (h *Portal) TOTP(c fiber.Ctx) error {
+	a := h.App
+	s := h.state(c)
+	if s == nil {
+		return c.Redirect().To("/portal/login")
+	}
+	if h.checkLocked(c, s) {
+		return h.stepUpFail(c, s, "尝试次数过多，已临时锁定")
+	}
+	u, err := a.IAM.GetUser(c.Context(), mustUUID(s.UserID))
+	if err != nil {
+		return err
+	}
+	secret, err := a.IAM.TOTPSecret(u)
+	if err != nil || secret == "" || !u.MfaEnabled {
+		return h.stepUpFail(c, s, "未绑定 TOTP")
+	}
+	ok, err := authn.ValidateTOTP(c.Context(), a.Store.Redis, u.ID.String(), secret, c.FormValue("code"), time.Now())
+	if err != nil {
+		return err
+	}
+	if !ok {
+		h.regFail(c, s)
+		return h.stepUpFail(c, s, "验证码错误或已被使用")
+	}
+	_ = a.Reg.Success(c.Context(), h.ip(c), s.Username)
+	return h.afterSecondFactor(c, s, "otp")
+}
+
+// Recovery 恢复码校验。
+func (h *Portal) Recovery(c fiber.Ctx) error {
+	a := h.App
+	s := h.state(c)
+	if s == nil {
+		return c.Redirect().To("/portal/login")
+	}
+	if h.checkLocked(c, s) {
+		return h.stepUpFail(c, s, "尝试次数过多，已临时锁定")
+	}
+	u, err := a.IAM.GetUser(c.Context(), mustUUID(s.UserID))
+	if err != nil {
+		return err
+	}
+	rest, ok := authn.ConsumeRecoveryCode(u.RecoveryCodesHash, c.FormValue("code"))
+	if !ok {
+		h.regFail(c, s)
+		return h.stepUpFail(c, s, "恢复码无效")
+	}
+	if err := a.Store.Ent.User.UpdateOneID(u.ID).SetRecoveryCodesHash(rest).Exec(c.Context()); err != nil {
+		return err
+	}
+	return h.afterSecondFactor(c, s, "recovery")
+}
+
+// ---------- WebAuthn ----------
+
+func (h *Portal) waUser(c fiber.Ctx, s *session.SessionState) (*authn.WebAuthnUser, *ent.User, error) {
+	u, err := h.App.IAM.GetUser(c.Context(), mustUUID(s.UserID))
+	if err != nil {
+		return nil, nil, err
+	}
+	stored, err := h.App.IAM.StoredCredentials(c.Context(), u.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	wu := &authn.WebAuthnUser{ID: u.ID, Name: u.Username, DisplayName: u.DisplayName}
+	for _, sc := range stored {
+		wu.Creds = append(wu.Creds, sc.ToWebAuthn())
+	}
+	return wu, u, nil
+}
+
+func (h *Portal) WebAuthnLoginBegin(c fiber.Ctx) error {
+	a := h.App
+	s := h.state(c)
+	if s == nil {
+		return JSON(c, 401, fiber.Map{"error": "unauthenticated"})
+	}
+	wu, _, err := h.waUser(c, s)
+	if err != nil {
+		return err
+	}
+	opts, sd, err := a.WebAuthn.BeginLogin(wu)
+	if err != nil {
+		return JSON(c, 400, fiber.Map{"error": err.Error()})
+	}
+	b, _ := sonic.Marshal(sd)
+	if err := a.Store.Redis.PutKV(c.Context(), "wa:login:"+h.sid(c), b, authn.WebAuthnChallengeTTL); err != nil {
+		return err
+	}
+	return JSON(c, 200, opts)
+}
+
+func (h *Portal) WebAuthnLoginFinish(c fiber.Ctx) error {
+	a := h.App
+	s := h.state(c)
+	if s == nil {
+		return JSON(c, 401, fiber.Map{"error": "unauthenticated"})
+	}
+	if h.checkLocked(c, s) {
+		return JSON(c, 429, fiber.Map{"error": "尝试次数过多，已临时锁定"})
+	}
+	raw, err := a.Store.Redis.TakeKV(c.Context(), "wa:login:"+h.sid(c)) // 一次性消费 challenge
+	if err != nil || raw == nil {
+		return JSON(c, 400, fiber.Map{"error": "challenge 已过期"})
+	}
+	var sd webauthnSession
+	if err := sonic.Unmarshal(raw, &sd); err != nil {
+		return err
+	}
+	wu, _, err := h.waUser(c, s)
+	if err != nil {
+		return err
+	}
+	cred, err := a.WebAuthn.FinishLogin(wu, sd.SessionData, c.Body())
+	if err != nil {
+		if cred != nil && cred.Authenticator.CloneWarning {
+			_ = a.IAM.MarkCloneWarning(c.Context(), cred.ID)
+			_ = a.Notify.Notify(c.Context(), notify.Event{Type: "webauthn_clone_warning", Severity: "error", Title: "WebAuthn SignCount 回退，疑似凭证克隆", Fields: map[string]any{"username": s.Username}})
+			h.audit(c, "webauthn_clone_detected", s, s.Username, 401)
+		}
+		h.regFail(c, s)
+		return JSON(c, 401, fiber.Map{"error": "Passkey 验证失败"})
+	}
+	_ = a.IAM.UpdateWebAuthnSignCount(c.Context(), cred.ID, authn.FromWebAuthn(cred))
+	newTok, err := a.Sessions.Elevate(c.Context(), h.token(c), h.sid(c), s, "hwk")
+	if err != nil {
+		return err
+	}
+	setCookie(a, c, newTok, s.KeepMeLoggedIn)
+	h.audit(c, "login_2fa_webauthn", s, s.Username, 200)
+	rd := c.Query("rd")
+	return JSON(c, 200, fiber.Map{"redirect": a.SafeRedirect(rd, h.defaultAfterLogin(s))})
+}
+
+func (h *Portal) WebAuthnRegisterBegin(c fiber.Ctx) error {
+	a := h.App
+	s := h.state(c)
+	if s == nil {
+		return JSON(c, 401, fiber.Map{"error": "unauthenticated"})
+	}
+	wu, _, err := h.waUser(c, s)
+	if err != nil {
+		return err
+	}
+	opts, sd, err := a.WebAuthn.BeginRegistration(wu)
+	if err != nil {
+		return JSON(c, 400, fiber.Map{"error": err.Error()})
+	}
+	b, _ := sonic.Marshal(sd)
+	if err := a.Store.Redis.PutKV(c.Context(), "wa:reg:"+s.UserID, b, authn.WebAuthnChallengeTTL); err != nil {
+		return err
+	}
+	return JSON(c, 200, opts)
+}
+
+func (h *Portal) WebAuthnRegisterFinish(c fiber.Ctx) error {
+	a := h.App
+	s := h.state(c)
+	if s == nil {
+		return JSON(c, 401, fiber.Map{"error": "unauthenticated"})
+	}
+	raw, err := a.Store.Redis.TakeKV(c.Context(), "wa:reg:"+s.UserID)
+	if err != nil || raw == nil {
+		return JSON(c, 400, fiber.Map{"error": "challenge 已过期"})
+	}
+	var sd webauthnSession
+	if err := sonic.Unmarshal(raw, &sd); err != nil {
+		return err
+	}
+	wu, u, err := h.waUser(c, s)
+	if err != nil {
+		return err
+	}
+	cred, err := a.WebAuthn.FinishRegistration(wu, sd.SessionData, c.Body())
+	if err != nil {
+		return JSON(c, 400, fiber.Map{"error": "注册校验失败"})
+	}
+	label := c.Query("label")
+	if label == "" {
+		label = "Passkey"
+	}
+	if err := a.IAM.AddWebAuthnCredential(c.Context(), u.ID, label, authn.FromWebAuthn(cred)); err != nil {
+		return JSON(c, 400, fiber.Map{"error": "保存凭证失败"})
+	}
+	h.audit(c, "passkey_registered", s, s.Username, 200)
+	return JSON(c, 200, fiber.Map{"redirect": "/portal/security?ok=" + queryEscape("Passkey 绑定成功")})
+}
+
+// ---------- 找回密码 ----------
+
+func (h *Portal) ResetPage(c fiber.Ctx) error {
+	return Render(c, 200, portal.Reset(page(h.App, c, "找回密码", ""), c.Query("sent") == "1"))
+}
+
+func (h *Portal) Reset(c fiber.Ctx) error {
+	a := h.App
+	login := strings.TrimSpace(c.FormValue("login"))
+	if locked, _ := a.Reg.IsLocked(c.Context(), h.ip(c), "reset:"+login); locked {
+		return c.Redirect().To("/portal/reset?sent=1")
+	}
+	_, _ = a.Reg.Fail(c.Context(), h.ip(c), "reset:"+login)
+	if u, err := a.IAM.FindUser(c.Context(), login); err == nil && u != nil && u.Status == entuser.StatusActive {
+		tok, _ := authn.RandomSecret(32)
+		_ = a.Store.Redis.PutKV(c.Context(), "pwreset:"+authn.HashTokenSHA256(tok), []byte(u.ID.String()), 30*time.Minute)
+		link := strings.TrimRight(a.Cfg.Server.ExternalURL, "/") + "/portal/reset/confirm?token=" + tok
+		_ = a.Notify.Notify(c.Context(), notify.Event{Type: "password_reset", Severity: "info", Title: "密码重置请求", Fields: map[string]any{"username": u.Username, "reset_link": link}})
+	}
+	return c.Redirect().To("/portal/reset?sent=1")
+}
+
+func (h *Portal) ResetConfirmPage(c fiber.Ctx) error {
+	return Render(c, 200, portal.ResetConfirm(page(h.App, c, "设置新密码", ""), c.Query("token")))
+}
+
+func (h *Portal) ResetConfirm(c fiber.Ctx) error {
+	a := h.App
+	pw := c.FormValue("password")
+	if len(pw) < 12 {
+		return c.Redirect().To("/portal/reset/confirm?token=" + queryEscape(c.FormValue("token")) + "&err=" + queryEscape("密码至少 12 位"))
+	}
+	raw, err := a.Store.Redis.TakeKV(c.Context(), "pwreset:"+authn.HashTokenSHA256(c.FormValue("token")))
+	if err != nil || raw == nil {
+		return c.Redirect().To("/portal/reset?err=" + queryEscape("重置链接无效或已过期"))
+	}
+	uid := mustUUID(string(raw))
+	hash, err := authn.HashPassword(pw)
+	if err != nil {
+		return err
+	}
+	if err := a.Store.Ent.User.UpdateOneID(uid).SetPasswordHash(hash).SetMustChangePassword(false).Exec(c.Context()); err != nil {
+		return err
+	}
+	_, _ = a.Sessions.RevokeAll(c.Context(), uid.String())
+	return c.Redirect().To("/portal/login?ok=" + queryEscape("密码已重置，请重新登录"))
+}
+
+// ---------- 个人安全中心 ----------
+
+func (h *Portal) Security(c fiber.Ctx) error {
+	a := h.App
+	s := h.state(c)
+	if s == nil {
+		return c.Redirect().To("/portal/login")
+	}
+	u, err := a.IAM.GetUser(c.Context(), mustUUID(s.UserID))
+	if err != nil {
+		return err
+	}
+	d := viewmodel.SecurityData{Page: page(a, c, "安全中心", ""), MFAEnabled: u.MfaEnabled, TOTPEnabled: u.MfaEnabled && len(u.TotpSecretEncrypted) > 0}
+	if rc, ok := c.Locals("recovery_codes").([]string); ok {
+		d.RecoveryCodes = rc
+	}
+	if pending, _ := a.Store.Redis.Client.Get(c.Context(), a.Store.Redis.Prefix+"kv:totp:pending:"+s.UserID).Result(); pending != "" && !d.TOTPEnabled {
+		d.TOTPSecret = pending
+		d.TOTPURI = authn.TOTPURI("AppCenter", u.Username, pending)
+	}
+	rows, _ := a.IAM.WebAuthnCredentials(c.Context(), u.ID)
+	for _, r := range rows {
+		d.Passkeys = append(d.Passkeys, viewmodel.PasskeyItem{ID: r.ID.String(), Label: r.Label, CreatedAt: r.CreatedAt, LastUsedAt: r.LastUsedAt, Clone: r.CloneWarning})
+	}
+	sessions, _ := a.Sessions.ListByUser(c.Context(), s.UserID)
+	for id, ss := range sessions {
+		d.Sessions = append(d.Sessions, viewmodel.SessionItem{ID: id, Current: id == h.sid(c), IP: ss.ClientIP, UserAgent: ss.UserAgent, Level: ss.AuthenticationLevel.String(), LastSeen: ss.LastActivityAt, CreatedAt: ss.CreatedAt})
+	}
+	return Render(c, 200, portal.Security(d))
+}
+
+func (h *Portal) ChangePassword(c fiber.Ctx) error {
+	a := h.App
+	s := h.state(c)
+	u, err := a.IAM.GetUser(c.Context(), mustUUID(s.UserID))
+	if err != nil {
+		return err
+	}
+	ok, _ := authn.VerifyPassword(c.FormValue("current"), u.PasswordHash)
+	pw := c.FormValue("password")
+	if !ok || len(pw) < 12 {
+		return c.Redirect().To("/portal/security?err=" + queryEscape("当前密码错误或新密码少于 12 位"))
+	}
+	hash, _ := authn.HashPassword(pw)
+	if err := a.Store.Ent.User.UpdateOneID(u.ID).SetPasswordHash(hash).Exec(c.Context()); err != nil {
+		return err
+	}
+	h.audit(c, "password_changed", s, s.Username, 200)
+	return c.Redirect().To("/portal/security?ok=" + queryEscape("密码已修改"))
+}
+
+func (h *Portal) TOTPBegin(c fiber.Ctx) error {
+	a := h.App
+	s := h.state(c)
+	secret, err := authn.GenerateTOTPSecret()
+	if err != nil {
+		return err
+	}
+	_ = a.Store.Redis.PutKV(c.Context(), "totp:pending:"+s.UserID, []byte(secret), 10*time.Minute)
+	return c.Redirect().To("/portal/security")
+}
+
+func (h *Portal) TOTPConfirm(c fiber.Ctx) error {
+	a := h.App
+	s := h.state(c)
+	pending, _ := a.Store.Redis.Client.Get(c.Context(), a.Store.Redis.Prefix+"kv:totp:pending:"+s.UserID).Result()
+	if pending == "" {
+		return c.Redirect().To("/portal/security?err=" + queryEscape("绑定会话已过期"))
+	}
+	ok, _ := authn.ValidateTOTP(c.Context(), a.Store.Redis, s.UserID, pending, c.FormValue("code"), time.Now())
+	if !ok {
+		return c.Redirect().To("/portal/security?err=" + queryEscape("验证码错误"))
+	}
+	u, err := a.IAM.GetUser(c.Context(), mustUUID(s.UserID))
+	if err != nil {
+		return err
+	}
+	if err := a.IAM.SetTOTPSecret(c.Context(), u, pending); err != nil {
+		return err
+	}
+	plain, hashes, err := authn.GenerateRecoveryCodes(8)
+	if err != nil {
+		return err
+	}
+	if err := a.Store.Ent.User.UpdateOneID(u.ID).SetMfaEnabled(true).SetRecoveryCodesHash(hashes).Exec(c.Context()); err != nil {
+		return err
+	}
+	_, _ = a.Store.Redis.TakeKV(c.Context(), "totp:pending:"+s.UserID)
+	h.audit(c, "totp_enabled", s, s.Username, 200)
+	c.Locals("recovery_codes", plain)
+	return h.Security(c)
+}
+
+func (h *Portal) TOTPDisable(c fiber.Ctx) error {
+	a := h.App
+	s := h.state(c)
+	u, err := a.IAM.GetUser(c.Context(), mustUUID(s.UserID))
+	if err != nil {
+		return err
+	}
+	if err := a.Store.Ent.User.UpdateOneID(u.ID).SetMfaEnabled(false).ClearTotpSecretEncrypted().SetRecoveryCodesHash([]string{}).Exec(c.Context()); err != nil {
+		return err
+	}
+	h.audit(c, "totp_disabled", s, s.Username, 200)
+	return c.Redirect().To("/portal/security?ok=" + queryEscape("已停用 TOTP"))
+}
+
+func (h *Portal) PasskeyDelete(c fiber.Ctx) error {
+	a := h.App
+	s := h.state(c)
+	id, err := uuid.Parse(c.Params("id"))
+	if err != nil {
+		return c.Redirect().To("/portal/security")
+	}
+	_, _ = a.Store.Ent.WebauthnCredential.Delete().Where(webauthncredential.IDEQ(id), webauthncredential.UserIDEQ(mustUUID(s.UserID))).Exec(c.Context())
+	return c.Redirect().To("/portal/security?ok=" + queryEscape("已删除 Passkey"))
+}
+
+func (h *Portal) SessionRevoke(c fiber.Ctx) error {
+	s := h.state(c)
+	_ = h.App.Sessions.DestroyByID(c.Context(), s.UserID, c.Params("id"))
+	return c.Redirect().To("/portal/security")
+}
+
+func (h *Portal) SessionsRevokeAll(c fiber.Ctx) error {
+	a := h.App
+	s := h.state(c)
+	all, _ := a.Sessions.ListByUser(c.Context(), s.UserID)
+	for id := range all {
+		if id != h.sid(c) {
+			_ = a.Sessions.DestroyByID(c.Context(), s.UserID, id)
+		}
+	}
+	return c.Redirect().To("/portal/security?ok=" + queryEscape("已下线其他会话"))
+}

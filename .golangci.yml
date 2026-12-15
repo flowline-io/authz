@@ -1,0 +1,38 @@
+version: "2"
+
+linters:
+  enable:
+    - depguard
+    - revive
+  settings:
+    depguard:
+      rules:
+        pkg-no-internal:
+          files:
+            - "**/pkg/**/*.go"
+          deny:
+            - pkg: "appcenter/internal"
+              desc: "pkg/* 严禁反向导入 internal/*，请通过接口倒置由 internal/store 实现"
+            - pkg: "entgo.io/ent"
+              desc: "ent 生成代码仅限 internal/store 与 internal/ent 使用，禁止侵入 pkg/*"
+        sdk-minimal-deps:
+          files:
+            - "**/pkg/sdk/**/*.go"
+          deny:
+            - pkg: "appcenter/"
+              desc: "pkg/sdk 必须物理独立，严禁引用主仓任何包"
+            - pkg: "golang-jwt/jwt"
+              desc: "pkg/sdk 禁止引入 JWT 三方库"
+            - pkg: "github.com/gofiber"
+              desc: "pkg/sdk 禁止引入 Web 框架"
+        no-std-json-hotpath:
+          files:
+            - "**/internal/server/**/*.go"
+            - "**/pkg/httpx/**/*.go"
+          deny:
+            - pkg: "encoding/json"
+              desc: "服务端与代理热路径请统一使用 github.com/bytedance/sonic"
+        no-gorm:
+          deny:
+            - pkg: "gorm.io/gorm"
+              desc: "禁止 gorm，统一使用 ent"
