@@ -116,6 +116,12 @@ h3 { font-size: .95rem }
 	padding: 1.15rem .85rem;
 	flex-shrink: 0;
 	border-right: 1px solid #111;
+	display: flex;
+	flex-direction: column;
+	position: sticky;
+	top: 0;
+	height: 100vh;
+	overflow: auto;
 }
 .sidebar a {
 	display: block;
@@ -144,6 +150,14 @@ h3 { font-size: .95rem }
 	letter-spacing: .06em;
 	color: #7a8078;
 	margin: 1rem 0 .35rem .65rem;
+}
+.sidebar a.sidebar-back {
+	margin-top: auto;
+	margin-bottom: .15rem;
+	color: #f2f3ef;
+	border-top: 1px solid rgba(255, 255, 255, .08);
+	border-radius: 0;
+	padding-top: .85rem;
 }
 .main { flex: 1; padding: 1.5rem 1.75rem 2.5rem; overflow-x: auto; background: transparent }
 .main-bar {
@@ -355,7 +369,7 @@ details .mono { word-break: break-all; margin-top: .4rem }
 
 @media (max-width: 800px) {
 	.layout { flex-direction: column }
-	.sidebar { width: 100%; border-right: none; border-bottom: 1px solid #111 }
+	.sidebar { width: 100%; height: auto; position: static; overflow: visible; border-right: none; border-bottom: 1px solid #111 }
 	.grid-2, .grid-4 { grid-template-columns: 1fr }
 	.ua-cell { max-width: 160px }
 }

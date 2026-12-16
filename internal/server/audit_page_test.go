@@ -61,6 +61,18 @@ func TestAuditFilterPageURL(t *testing.T) {
 	}
 }
 
+func TestAdminNavReturnsToSecurityCenter(t *testing.T) {
+	var buf bytes.Buffer
+	err := admin.Audit(viewmodel.Page{Title: "Audit Log", Username: "ada"}, viewmodel.AuditFilter{}, []string{"Time"}, nil).Render(context.Background(), &buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := buf.String()
+	if strings.Count(html, `href="/portal/security"`) != 2 || strings.Count(html, ">Security Center<") != 2 {
+		t.Fatalf("sidebar and top bar should both link back to the security center:\n%s", html)
+	}
+}
+
 func TestAuditTemplatePager(t *testing.T) {
 	f := viewmodel.AuditFilter{Actor: "ada", Page: 2, PageSize: 50, Total: 120}
 	f.Normalize()

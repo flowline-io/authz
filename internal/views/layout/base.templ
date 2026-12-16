@@ -102,6 +102,7 @@ templ Nav(active string, nav map[string]bool) {
 		if showNav(nav, "audit") {
 			@navLink(active, "audit", "/admin/audit", "Audit Log")
 		}
+		<a class="sidebar-back" href="/portal/security">Security Center</a>
 	</nav>
 }
 
@@ -117,7 +118,8 @@ templ Admin(p viewmodel.Page) {
 					<div class="main-bar">
 						<h1>{ p.Title }</h1>
 						<div class="flex">
-							<a href="/portal/security">{ p.Username }</a>
+							<span>{ p.Username }</span>
+							<a class="btn btn-secondary btn-sm" href="/portal/security">Security Center</a>
 							<form method="post" action="/portal/logout">
 								<input type="hidden" name="_csrf" value={ p.CSRF }/>
 								<button class="btn btn-secondary btn-sm" type="submit">Log out</button>
