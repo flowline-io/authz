@@ -54,7 +54,7 @@ func (h *Admin) UserEditPage(c fiber.Ctx) error {
 		{Name: "display_name", Label: "Display name", Value: u.DisplayName},
 		{Name: "user_scope", Label: "User scope", Type: "select", Options: orderedOptions(string(u.UserScope), []string{"staff", "external"})},
 		{Name: "status", Label: "Status", Type: "select", Options: orderedOptions(string(u.Status), []string{"active", "locked", "disabled"})},
-		{Name: "groups", Label: "Groups (comma-separated slugs; empty removes all groups)", Value: strings.Join(store.GroupSlugs(u), ", ")},
+		h.groupsMultiselectField(c.Context(), store.GroupSlugs(u)),
 		{Name: "password", Label: "New password (optional, at least 12 characters; forces a change at next login)", Type: "password"},
 	}
 	return Render(c, 200, admin.Edit(d))
@@ -110,13 +110,11 @@ func (h *Admin) UserUpdate(c fiber.Ctx) error {
 	}
 	up := a.Store.Ent.User.UpdateOneID(id).SetEmail(email).SetDisplayName(c.FormValue("display_name")).SetUserScope(scope).SetStatus(status).ClearGroups()
 	for _, g := range groups {
-		if err := a.IAM.EnsureGroups(c.Context(), g); err != nil {
-			return err
-		}
 		gr, err := a.Store.Ent.Group.Query().Where(group.SlugEQ(g)).Only(c.Context())
-		if err == nil {
-			up.AddGroups(gr)
+		if err != nil {
+			return back(c, "/admin/users/"+id.String()+"/edit", "err", "Unknown group: "+g)
 		}
+		up.AddGroups(gr)
 	}
 	if pw != "" {
 		hash, err := authn.HashPassword(pw)
@@ -182,7 +180,7 @@ func (h *Admin) GroupEditPage(c fiber.Ctx) error {
 	d.Fields = []viewmodel.Field{
 		{Name: "slug", Label: "Slug", Value: g.Slug, Required: true},
 		{Name: "display_name", Label: "Display name", Value: g.DisplayName},
-		{Name: "project_id", Label: "Project scope (optional)", Value: pid},
+		h.projectSelectField(c.Context(), "project_id", "Project scope", pid, false, nil),
 	}
 	if g.Slug == "super_admins" || g.Slug == "security_auditors" {
 		d.Note = "Built-in group: the slug cannot be changed."
@@ -202,6 +200,10 @@ func (h *Admin) GroupUpdate(c fiber.Ctx) error {
 	if err != nil {
 		return back(c, "/admin/users", "err", "Group not found")
 	}
+	pid := strings.TrimSpace(c.FormValue("project_id"))
+	if err := h.requireProject(c.Context(), pid, false); err != nil {
+		return back(c, "/admin/users/"+id.String()+"/edit", "err", err.Error())
+	}
 	up := a.Store.Ent.Group.UpdateOneID(id).SetDisplayName(c.FormValue("display_name"))
 	if slug := strings.TrimSpace(c.FormValue("slug")); slug != "" && slug != g.Slug {
 		if g.Slug == "super_admins" || g.Slug == "security_auditors" {
@@ -209,7 +211,7 @@ func (h *Admin) GroupUpdate(c fiber.Ctx) error {
 		}
 		up.SetSlug(slug)
 	}
-	if pid := strings.TrimSpace(c.FormValue("project_id")); pid != "" {
+	if pid != "" {
 		up.SetProjectID(pid)
 	} else {
 		up.ClearProjectID()

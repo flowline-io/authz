@@ -107,8 +107,9 @@ func (h *Admin) Projects(c fiber.Ctx) error {
 		return err
 	}
 	perm := h.perm(c)
-	p := viewmodel.ResourcePage{Page: page(a, c, "Project Authorization", "projects"),
-		Columns: []string{"Type", "Project", "Target/address", "Method/event", "QPS/status"}}
+	p := viewmodel.ProjectsPage{Page: page(a, c, "Project Authorization", "projects"),
+		Columns: []string{"Type", "Project", "Target/address", "Method/event", "QPS/status"},
+		Note:    "Bindings authorize a project to call a connection or pool. Subscriptions forward webhooks from a connection to your URL."}
 	for _, pr := range ps {
 		if !perm.seesProject(pr.ID) {
 			continue
@@ -144,6 +145,34 @@ func (h *Admin) Projects(c fiber.Ctx) error {
 			row.Actions = []viewmodel.Action{{Label: "Delete", URL: "/admin/subscriptions/" + s.ID.String() + "/delete", Kind: "danger"}}
 		}
 		p.Rows = append(p.Rows, row)
+	}
+	ctx := c.Context()
+	if perm.Super {
+		p.Forms = append(p.Forms, viewmodel.FormBlock{Title: "New project", Action: "/admin/projects", Fields: []viewmodel.Field{
+			{Name: "id", Label: "Project ID", Required: true, Placeholder: "project_a"},
+			{Name: "name", Label: "Name", Required: true},
+		}})
+	}
+	if perm.Super || len(perm.AdminOf) > 0 {
+		allow := perm.AdminOf
+		if perm.Super {
+			allow = nil
+		}
+		p.Forms = append(p.Forms,
+			viewmodel.FormBlock{Title: "Add outbound binding", Action: "/admin/bindings", Fields: []viewmodel.Field{
+				h.projectSelectField(ctx, "project_id", "Project", "", true, allow),
+				{Name: "target_type", Label: "Target type", Type: "select", Required: true, Options: []string{"connection", "pool"}, Value: "connection"},
+				h.bindingTargetSelectField(ctx),
+				{Name: "allowed_methods", Label: "Allowed methods (comma-separated)", Placeholder: "GET, POST"},
+				{Name: "rate_limit_qps", Label: "QPS (0 = unlimited)", Type: "number", Value: "0"},
+			}},
+			viewmodel.FormBlock{Title: "Add webhook subscription", Action: "/admin/subscriptions", Fields: []viewmodel.Field{
+				h.projectSelectField(ctx, "project_id", "Project", "", true, allow),
+				h.connectionSelectField(ctx, "connection_slug", "Connection", true),
+				{Name: "forward_url", Label: "Forward URL", Required: true, Placeholder: "https://example.com/hooks"},
+				{Name: "event_types", Label: "Event types (comma-separated)", Placeholder: "*"},
+			}},
+		)
 	}
 	return Render(c, 200, admin.Projects(p))
 }
@@ -181,8 +210,20 @@ func (h *Admin) ProjectRotateToken(c fiber.Ctx) error {
 
 func (h *Admin) BindingCreate(c fiber.Ctx) error {
 	a := h.App
-	_, err := a.Store.Ent.ProjectBinding.Create().SetProjectID(strings.TrimSpace(c.FormValue("project_id"))).
-		SetTargetType(projectbinding.TargetType(c.FormValue("target_type"))).SetTargetID(strings.TrimSpace(c.FormValue("target_id"))).
+	projectID := strings.TrimSpace(c.FormValue("project_id"))
+	if err := h.requireProject(c.Context(), projectID, true); err != nil {
+		return back(c, "/admin/projects", "err", err.Error())
+	}
+	tt := projectbinding.TargetType(c.FormValue("target_type"))
+	if tt != projectbinding.TargetTypeConnection && tt != projectbinding.TargetTypePool {
+		return back(c, "/admin/projects", "err", "Invalid target type")
+	}
+	targetID := strings.TrimSpace(c.FormValue("target_id"))
+	if targetID == "" {
+		return back(c, "/admin/projects", "err", "Target slug is required")
+	}
+	_, err := a.Store.Ent.ProjectBinding.Create().SetProjectID(projectID).
+		SetTargetType(tt).SetTargetID(targetID).
 		SetAllowedMethods(splitList(strings.ToUpper(c.FormValue("allowed_methods")))).SetRateLimitQPS(atoi(c.FormValue("rate_limit_qps"), 0)).Save(c.Context())
 	if err != nil {
 		return back(c, "/admin/projects", "err", "Save failed: "+err.Error())
@@ -200,11 +241,15 @@ func (h *Admin) BindingDelete(c fiber.Ctx) error {
 
 func (h *Admin) SubscriptionCreate(c fiber.Ctx) error {
 	a := h.App
+	projectID := strings.TrimSpace(c.FormValue("project_id"))
+	if err := h.requireProject(c.Context(), projectID, true); err != nil {
+		return back(c, "/admin/projects", "err", err.Error())
+	}
 	cn, err := a.Store.Ent.Connection.Query().Where(connection.SlugEQ(strings.TrimSpace(c.FormValue("connection_slug")))).Only(c.Context())
 	if err != nil {
 		return back(c, "/admin/projects", "err", "Connection not found")
 	}
-	_, err = a.Store.Ent.WebhookSubscription.Create().SetProjectID(strings.TrimSpace(c.FormValue("project_id"))).SetConnectionID(cn.ID).
+	_, err = a.Store.Ent.WebhookSubscription.Create().SetProjectID(projectID).SetConnectionID(cn.ID).
 		SetForwardURL(strings.TrimSpace(c.FormValue("forward_url"))).SetEventTypes(splitList(c.FormValue("event_types"))).Save(c.Context())
 	if err != nil {
 		return back(c, "/admin/projects", "err", "Save failed: "+err.Error())
@@ -262,7 +307,7 @@ func (h *Admin) Users(c fiber.Ctx) error {
 		{Name: "display_name", Label: "Display name"},
 		{Name: "password", Label: "Initial password (at least 12 characters; leave empty to generate automatically)", Type: "password"},
 		{Name: "user_scope", Label: "User scope", Type: "select", Options: []string{"staff", "external"}},
-		{Name: "groups", Label: "Groups (comma-separated)", Placeholder: "project_a_devs"},
+		h.groupsMultiselectField(c.Context(), nil),
 	}
 	return Render(c, 200, admin.Users(p))
 }
@@ -288,14 +333,12 @@ func (h *Admin) UserCreate(c fiber.Ctx) error {
 	}
 	cr := a.Store.Ent.User.Create().SetUsername(strings.TrimSpace(c.FormValue("username"))).SetEmail(strings.TrimSpace(c.FormValue("email"))).
 		SetDisplayName(c.FormValue("display_name")).SetPasswordHash(hash).SetUserScope(scope).SetMustChangePassword(true)
-	for _, g := range splitList(c.FormValue("groups")) {
-		if err := a.IAM.EnsureGroups(c.Context(), g); err != nil {
-			return err
-		}
+	for _, g := range splitForm(c, "groups") {
 		gr, err := a.Store.Ent.Group.Query().Where(group.SlugEQ(g)).Only(c.Context())
-		if err == nil {
-			cr.AddGroups(gr)
+		if err != nil {
+			return back(c, "/admin/users", "err", "Unknown group: "+g)
 		}
+		cr.AddGroups(gr)
 	}
 	u, err := cr.Save(c.Context())
 	if err != nil {
@@ -334,8 +377,12 @@ func (h *Admin) UserEnable(c fiber.Ctx) error {
 }
 
 func (h *Admin) GroupCreate(c fiber.Ctx) error {
+	pid := strings.TrimSpace(c.FormValue("project_id"))
+	if err := h.requireProject(c.Context(), pid, false); err != nil {
+		return back(c, "/admin/users", "err", err.Error())
+	}
 	cr := h.App.Store.Ent.Group.Create().SetSlug(strings.TrimSpace(c.FormValue("slug"))).SetDisplayName(c.FormValue("display_name"))
-	if pid := strings.TrimSpace(c.FormValue("project_id")); pid != "" {
+	if pid != "" {
 		cr.SetProjectID(pid)
 	}
 	if _, err := cr.Save(c.Context()); err != nil {

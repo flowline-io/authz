@@ -13,10 +13,10 @@ const AuditPageSize = 50
 type Field struct {
 	Name        string
 	Label       string
-	Type        string // text | password | number | select | textarea | checkbox | url
-	Value       string
+	Type        string // text | password | number | select | multiselect | textarea | checkbox | url
+	Value       string // for multiselect: comma-separated selected option values
 	Placeholder string
-	Options     []string
+	Options     []string // select/multiselect choices; optional select may include "" for none
 	Help        string
 	Required    bool
 }
@@ -47,6 +47,22 @@ type ResourcePage struct {
 	CreateText string
 	Note       string
 	Extra      []Action // page-level POST actions
+}
+
+// FormBlock is an additional create form card on a multi-form admin page.
+type FormBlock struct {
+	Title  string
+	Action string
+	Fields []Field
+}
+
+// ProjectsPage is Project Authorization: table plus create / binding / subscription forms.
+type ProjectsPage struct {
+	Page
+	Columns []string
+	Rows    []AdminRow
+	Note    string
+	Forms   []FormBlock
 }
 
 // SecretNotice is a one-time-displayed secret (shown only once after creation).

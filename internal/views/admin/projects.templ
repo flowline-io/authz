@@ -1,0 +1,31 @@
+package admin
+
+import (
+	"authz/internal/views/layout"
+	"authz/internal/views/viewmodel"
+)
+
+templ Projects(p viewmodel.ProjectsPage) {
+	@layout.Admin(p.Page) {
+		if p.Note != "" {
+			<div class="alert alert-info">{ p.Note }</div>
+		}
+		<div class="card">
+			@resourceTable(p.CSRF, p.Columns, p.Rows)
+		</div>
+		for _, form := range p.Forms {
+			<div class="card">
+				<h2>{ form.Title }</h2>
+				<form method="post" action={ templ.SafeURL(form.Action) }>
+					<input type="hidden" name="_csrf" value={ p.CSRF }/>
+					<div class="grid grid-2">
+						for _, f := range form.Fields {
+							<div>@field(f)</div>
+						}
+					</div>
+					<button class="btn mt" type="submit">Save</button>
+				</form>
+			</div>
+		}
+	}
+}

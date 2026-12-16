@@ -1,6 +1,8 @@
 package admin
 
 import (
+	"strings"
+
 	"authz/internal/views/components"
 	"authz/internal/views/layout"
 	"authz/internal/views/viewmodel"
@@ -33,6 +35,15 @@ templ Dashboard(d viewmodel.DashboardData) {
 	}
 }
 
+func optionSelected(csv, opt string) bool {
+	for _, p := range strings.Split(csv, ",") {
+		if strings.TrimSpace(p) == opt {
+			return true
+		}
+	}
+	return false
+}
+
 templ field(f viewmodel.Field) {
 	if f.Type == "checkbox" {
 		<label class="flex"><input type="checkbox" name={ f.Name } value="1" if f.Value == "1" || f.Value == "true" { checked }/> { f.Label }</label>
@@ -42,9 +53,21 @@ templ field(f viewmodel.Field) {
 			case "select":
 				<select id={ "f-" + f.Name } name={ f.Name } if f.Required { required }>
 					for _, o := range f.Options {
-						<option value={ o } if o == f.Value { selected }>{ o }</option>
+						<option value={ o } if o == f.Value { selected }>
+							if o == "" {
+								— none —
+							} else {
+								{ o }
+							}
+						</option>
 					}
 				</select>
+			case "multiselect":
+				<div id={ "f-" + f.Name } class="check-grid">
+					for _, o := range f.Options {
+						<label class="flex"><input type="checkbox" name={ f.Name } value={ o } if optionSelected(f.Value, o) { checked }/> { o }</label>
+					}
+				</div>
 			case "textarea":
 				<textarea id={ "f-" + f.Name } name={ f.Name } placeholder={ f.Placeholder }>{ f.Value }</textarea>
 			case "password":

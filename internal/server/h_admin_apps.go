@@ -196,7 +196,7 @@ func (h *Admin) Connections(c fiber.Ctx) error {
 	p.Fields = []viewmodel.Field{
 		{Name: "slug", Label: "Slug", Required: true, Placeholder: "openai-key-01"},
 		h.providerSelectField(c.Context()),
-		{Name: "app_slug", Label: "Owning App slug (may be empty for plain API keys)"},
+		h.appSelectField(c.Context()),
 		{Name: "external_account_id", Label: "external_account_id (webhook routing)"},
 		{Name: "display_name", Label: "Display name"},
 		{Name: "api_key", Label: "API Key / static token", Type: "password"},

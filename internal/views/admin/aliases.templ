@@ -2,14 +2,6 @@ package admin
 
 import "authz/internal/views/viewmodel"
 
-templ Projects(p viewmodel.ResourcePage) {
-	@layoutAdminProjects(p)
-}
-
-templ layoutAdminProjects(p viewmodel.ResourcePage) {
-	@Resource(projectsPage(p))
-}
-
 templ Users(p viewmodel.ResourcePage) {
 	@Resource(p)
 }

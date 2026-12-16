@@ -167,7 +167,7 @@ func (h *Admin) OIDCClients(c fiber.Ctx) error {
 	p.Fields = []viewmodel.Field{
 		{Name: "client_id", Label: "Client ID", Required: true},
 		{Name: "name", Label: "Name"},
-		{Name: "project_id", Label: "Project ID"},
+		h.projectSelectField(c.Context(), "project_id", "Project", "", false, nil),
 		{Name: "client_type", Label: "Type", Type: "select", Options: []string{"confidential", "public"}},
 		{Name: "redirect_uris", Label: "redirect_uris (comma-separated, exact match)", Required: true},
 		{Name: "scopes", Label: "scopes", Value: "openid, profile, email, groups"},
@@ -179,6 +179,10 @@ func (h *Admin) OIDCClients(c fiber.Ctx) error {
 
 func (h *Admin) OIDCClientCreate(c fiber.Ctx) error {
 	a := h.App
+	projectID := strings.TrimSpace(c.FormValue("project_id"))
+	if err := h.requireProject(c.Context(), projectID, false); err != nil {
+		return back(c, "/admin/oidc-clients", "err", err.Error())
+	}
 	id := uuid.New()
 	ctype := oidcclient.ClientTypeConfidential
 	if c.FormValue("client_type") == "public" {
@@ -194,7 +198,7 @@ func (h *Admin) OIDCClientCreate(c fiber.Ctx) error {
 	}
 	secret, _ := authn.RandomSecret(32)
 	cr := a.Store.Ent.OIDCClient.Create().SetID(id).SetClientID(strings.TrimSpace(c.FormValue("client_id"))).SetName(c.FormValue("name")).
-		SetProjectID(c.FormValue("project_id")).SetClientType(ctype).SetRedirectUris(splitList(c.FormValue("redirect_uris"))).
+		SetProjectID(projectID).SetClientType(ctype).SetRedirectUris(splitList(c.FormValue("redirect_uris"))).
 		SetScopes(splitList(c.FormValue("scopes"))).SetAuthorizationPolicy(policy).SetConsentMode(consent).SetRequirePkce(true)
 	if ctype == oidcclient.ClientTypeConfidential {
 		env, err := a.Cipher.Seal(id.String(), []byte(secret))

@@ -324,6 +324,7 @@ td .btn { vertical-align: middle }
 .mono { font-family: var(--mono); font-size: .8rem; letter-spacing: -.01em }
 
 .flex { display: flex; gap: .55rem; align-items: center; flex-wrap: wrap }
+.check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: .35rem .75rem; margin-top: .35rem }
 .between { justify-content: space-between }
 .mt { margin-top: 1rem }
 .mb { margin-bottom: 1rem }

@@ -1,51 +1,17 @@
 package server
 
 import (
-	"context"
-	"errors"
-	"fmt"
 	"strconv"
 	"strings"
 
 	"github.com/bytedance/sonic"
 	"github.com/gofiber/fiber/v3"
 
-	"authz/internal/ent"
 	"authz/internal/ent/provider"
 	"authz/internal/views/admin"
 	"authz/internal/views/viewmodel"
 	"authz/pkg/connector"
 )
-
-const providerBaseURLHelp = "Origin only (e.g. https://api.openai.com) — no path, query, or fragment."
-
-// providerSelectField is a required Provider ID dropdown loaded from Provider Templates.
-func (h *Admin) providerSelectField(ctx context.Context) viewmodel.Field {
-	f := viewmodel.Field{Name: "provider_id", Label: "Provider", Type: "select", Required: true}
-	rows, err := h.App.Store.Ent.Provider.Query().Order(ent.Asc(provider.FieldID)).All(ctx)
-	if err != nil || len(rows) == 0 {
-		f.Help = "No providers yet — create one under Provider Templates."
-		return f
-	}
-	opts := make([]string, 0, len(rows))
-	for _, r := range rows {
-		opts = append(opts, r.ID)
-	}
-	f.Options = opts
-	f.Value = opts[0]
-	return f
-}
-
-func (h *Admin) requireProvider(ctx context.Context, id string) error {
-	id = strings.TrimSpace(id)
-	if id == "" {
-		return errors.New("Provider is required")
-	}
-	if _, err := h.App.Store.Ent.Provider.Get(ctx, id); err != nil {
-		return fmt.Errorf("Unknown provider: %s", id)
-	}
-	return nil
-}
 
 func providerFields(includeID bool, name, baseURL, authType, authConfig, allowedHosts, stripPrefix, qps string, stream bool) []viewmodel.Field {
 	fields := make([]viewmodel.Field, 0, 9)

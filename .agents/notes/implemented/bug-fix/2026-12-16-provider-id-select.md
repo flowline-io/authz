@@ -19,6 +19,7 @@ Admin create forms load Provider IDs into a required `<select>` via `providerSel
 
 - Creating an app/connection/pool without a known provider flashes an error instead of writing a bad FK-like string.
 - Select options are provider IDs only (no separate display label in `Field.Options`).
+- Broader association dropdowns (apps, projects, groups, bindings) are covered by [admin-related-selects](2026-12-16-admin-related-selects.md).
 
 ## Verification
 
