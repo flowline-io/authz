@@ -17,11 +17,17 @@ templ Dashboard(d viewmodel.DashboardData) {
 			}
 		</div>
 		<div class="card">
-			<h2>Connections with failed refresh (pinned alert)</h2>
+			<div class="panel-head">
+				<h2>Connections with failed refresh</h2>
+				<p class="muted">Pinned alert — credentials that need attention.</p>
+			</div>
 			@components.Table([]viewmodel.Column{{Label: "Slug"}, {Label: "Provider"}, {Label: "Status"}, {Label: "Last error"}}, rowCells(d.FailedConns))
 		</div>
 		<div class="card">
-			<h2>Recent authentication risk-control blocks</h2>
+			<div class="panel-head">
+				<h2>Recent authentication risk-control blocks</h2>
+				<p class="muted">Latest regulation and access denials.</p>
+			</div>
 			@components.Table([]viewmodel.Column{{Label: "Time"}, {Label: "Action"}, {Label: "User"}, {Label: "IP"}, {Label: "Status"}, {Label: "Matched rule"}}, rowCells(d.RecentNotices))
 		</div>
 	}

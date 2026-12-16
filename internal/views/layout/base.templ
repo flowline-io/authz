@@ -9,6 +9,9 @@ templ head(p viewmodel.Page) {
 		<meta name="csrf-token" content={ p.CSRF }/>
 		<title>{ p.Title } · authz</title>
 		<link rel="icon" href="/static/img/logo.svg"/>
+		<link rel="preconnect" href="https://fonts.googleapis.com"/>
+		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+		<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet"/>
 		<link rel="stylesheet" href="/static/css/tailwind.css"/>
 		<script src="/static/js/htmx.min.js" defer></script>
 		<script src="/static/js/webauthn.js" defer></script>
@@ -29,8 +32,8 @@ templ Auth(p viewmodel.Page) {
 		<body hx-headers={ csrfHeader(p.CSRF) }>
 			<div class="auth-wrap">
 				<div class="auth-card">
-					<div class="flex mb">
-						<img src="/static/img/logo.svg" width="32" height="32" alt="logo"/>
+					<div class="auth-brand">
+						<img src="/static/img/logo.svg" width="36" height="36" alt=""/>
 						<span class="brand">authz</span>
 					</div>
 					@flash(p.Flash)
@@ -46,7 +49,12 @@ func csrfHeader(t string) string {
 }
 
 templ navLink(active, key, href, label string) {
-	<a href={ templ.SafeURL(href) } if active == key { style="background:#1f2937;color:#fff" }>
+	<a
+		href={ templ.SafeURL(href) }
+		if active == key {
+			class="is-active"
+		}
+	>
 		{ label }
 	</a>
 }
@@ -54,7 +62,7 @@ templ navLink(active, key, href, label string) {
 // Nav is the admin sidebar.
 templ Nav(active string, nav map[string]bool) {
 	<nav class="sidebar">
-		<a class="brand" href="/admin/">authz Admin Console</a>
+		<a class="brand" href="/admin/">authz</a>
 		if showNav(nav, "dashboard") {
 			@navLink(active, "dashboard", "/admin/", "Dashboard")
 		}
@@ -106,7 +114,7 @@ templ Admin(p viewmodel.Page) {
 			<div class="layout">
 				@Nav(p.Active, p.Nav)
 				<main class="main">
-					<div class="flex between mb">
+					<div class="main-bar">
 						<h1>{ p.Title }</h1>
 						<div class="flex">
 							<a href="/portal/security">{ p.Username }</a>
@@ -131,9 +139,12 @@ templ Portal(p viewmodel.Page) {
 		@head(p)
 		<body hx-headers={ csrfHeader(p.CSRF) }>
 			<div class="container">
-				<div class="flex between mb">
-					<div class="flex"><img src="/static/img/logo.svg" width="28" height="28" alt="logo"/><span class="brand">authz Security Center</span></div>
+				<div class="portal-bar">
 					<div class="flex">
+						<img src="/static/img/logo.svg" width="28" height="28" alt=""/>
+						<span class="brand">authz Security Center</span>
+					</div>
+					<div class="portal-user">
 						<span>{ p.Username }</span>
 						<form method="post" action="/portal/logout">
 							<input type="hidden" name="_csrf" value={ p.CSRF }/>

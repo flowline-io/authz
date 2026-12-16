@@ -2,6 +2,7 @@ package portal
 
 import (
 	"net/url"
+	"strings"
 
 	"authz/internal/views/layout"
 	"authz/internal/views/viewmodel"
@@ -143,122 +144,198 @@ func fmtTimePtr(t *time.Time) string {
 	return fmtTime(*t)
 }
 
+// fmtUserAgent returns a short client label; full UA stays available via title attributes.
+func fmtUserAgent(ua string) string {
+	ua = strings.TrimSpace(ua)
+	if ua == "" {
+		return "Unknown client"
+	}
+	browser := detectBrowser(ua)
+	os := detectOS(ua)
+	switch {
+	case browser != "" && os != "":
+		return browser + " · " + os
+	case browser != "":
+		return browser
+	case os != "":
+		return os
+	}
+	if len(ua) > 48 {
+		return ua[:45] + "…"
+	}
+	return ua
+}
+
+func detectBrowser(ua string) string {
+	switch {
+	case strings.Contains(ua, "Edg/"):
+		return "Edge"
+	case strings.Contains(ua, "OPR/") || strings.Contains(ua, "Opera"):
+		return "Opera"
+	case strings.Contains(ua, "Firefox/"):
+		return "Firefox"
+	case strings.Contains(ua, "Chrome/") && !strings.Contains(ua, "Chromium"):
+		return "Chrome"
+	case strings.Contains(ua, "Chromium"):
+		return "Chromium"
+	case strings.Contains(ua, "Safari/") && !strings.Contains(ua, "Chrome"):
+		return "Safari"
+	case strings.Contains(ua, "curl/"):
+		return "curl"
+	}
+	return ""
+}
+
+func detectOS(ua string) string {
+	switch {
+	case strings.Contains(ua, "Windows NT"):
+		return "Windows"
+	case strings.Contains(ua, "Mac OS X") || strings.Contains(ua, "Macintosh"):
+		return "macOS"
+	case strings.Contains(ua, "Android"):
+		return "Android"
+	case strings.Contains(ua, "iPhone") || strings.Contains(ua, "iPad"):
+		return "iOS"
+	case strings.Contains(ua, "Linux"):
+		return "Linux"
+	}
+	return ""
+}
+
 templ Security(d viewmodel.SecurityData) {
 	@layout.Portal(d.Page) {
-		if len(d.RecoveryCodes) > 0 {
-			<div class="card">
-				<h2>Recovery codes (shown only once; store them safely)</h2>
-				<ul class="mono">
-					for _, c := range d.RecoveryCodes {
-						<li>{ c }</li>
-					}
-				</ul>
-			</div>
-		}
-		<div class="grid grid-2">
-			<div class="card">
-				<h2>Change password</h2>
-				<form method="post" action="/portal/security/password">
-					<input type="hidden" name="_csrf" value={ d.CSRF }/>
-					<label>Current password</label>
-					<input type="password" name="current" required/>
-					<label>New password (at least 12 characters)</label>
-					<input type="password" name="password" minlength="12" required/>
-					<button class="btn mt" type="submit">Change</button>
-				</form>
-			</div>
-			<div class="card">
-				<h2>TOTP verification code</h2>
-				if d.TOTPEnabled {
-					<p>@statusOn()</p>
-					<form method="post" action="/portal/security/totp/disable">
+		<div class="section-stack">
+			if len(d.RecoveryCodes) > 0 {
+				<div class="card">
+					<div class="panel-head">
+						<h2>Recovery codes</h2>
+						<p class="muted">Shown only once — store them somewhere safe before leaving this page.</p>
+					</div>
+					<ul class="mono">
+						for _, c := range d.RecoveryCodes {
+							<li>{ c }</li>
+						}
+					</ul>
+				</div>
+			}
+			<div class="grid grid-2">
+				<div class="card">
+					<div class="panel-head">
+						<h2>Password</h2>
+						<p class="muted">Change the password for this account.</p>
+					</div>
+					<form method="post" action="/portal/security/password">
 						<input type="hidden" name="_csrf" value={ d.CSRF }/>
-						<button class="btn btn-danger btn-sm" type="submit">Disable TOTP</button>
+						<label>Current password</label>
+						<input type="password" name="current" required/>
+						<label>New password (at least 12 characters)</label>
+						<input type="password" name="password" minlength="12" required/>
+						<button class="btn mt" type="submit">Change password</button>
 					</form>
-				} else if d.TOTPSecret != "" {
-					<p>Add the following secret to your authenticator app, then enter the 6-digit code to confirm:</p>
-					<p class="mono">{ d.TOTPSecret }</p>
-					<p class="mono muted">{ d.TOTPURI }</p>
-					<form method="post" action="/portal/security/totp/confirm">
-						<input type="hidden" name="_csrf" value={ d.CSRF }/>
-						<input type="text" name="code" maxlength="6" inputmode="numeric" required/>
-						<button class="btn mt" type="submit">Confirm binding</button>
-					</form>
-				} else {
-					<form method="post" action="/portal/security/totp/begin">
-						<input type="hidden" name="_csrf" value={ d.CSRF }/>
-						<button class="btn" type="submit">Bind TOTP</button>
-					</form>
-				}
-			</div>
-		</div>
-		<div class="card">
-			<div class="flex between"><h2>Passkey devices</h2></div>
-			<div id="webauthn-error" class="alert alert-error" style="display:none"></div>
-			<table>
-				<thead><tr><th>Name</th><th>Created at</th><th>Last used</th><th>Status</th><th></th></tr></thead>
-				<tbody>
-					if len(d.Passkeys) == 0 {
-						<tr><td colspan="5" class="muted">No Passkey bound yet</td></tr>
+				</div>
+				<div class="card">
+					<div class="panel-head">
+						<h2>TOTP authenticator</h2>
+						<p class="muted">Time-based one-time codes from an authenticator app.</p>
+					</div>
+					if d.TOTPEnabled {
+						<p>@statusOn()</p>
+						<form method="post" action="/portal/security/totp/disable">
+							<input type="hidden" name="_csrf" value={ d.CSRF }/>
+							<button class="btn btn-danger btn-sm" type="submit">Disable TOTP</button>
+						</form>
+					} else if d.TOTPSecret != "" {
+						<p class="muted">Add this secret to your authenticator app, then enter the 6-digit code to confirm.</p>
+						<p class="mono">{ d.TOTPSecret }</p>
+						<p class="mono muted">{ d.TOTPURI }</p>
+						<form method="post" action="/portal/security/totp/confirm">
+							<input type="hidden" name="_csrf" value={ d.CSRF }/>
+							<label>Confirmation code</label>
+							<input type="text" name="code" maxlength="6" inputmode="numeric" required/>
+							<button class="btn mt" type="submit">Confirm binding</button>
+						</form>
+					} else {
+						<form method="post" action="/portal/security/totp/begin">
+							<input type="hidden" name="_csrf" value={ d.CSRF }/>
+							<button class="btn" type="submit">Bind TOTP</button>
+						</form>
 					}
-					for _, k := range d.Passkeys {
-						<tr>
-							<td>{ k.Label }</td>
-							<td>{ fmtTime(k.CreatedAt) }</td>
-							<td>{ fmtTimePtr(k.LastUsedAt) }</td>
-							<td>
-								if k.Clone {
-									<span class="badge badge-red">Suspected clone</span>
-								} else {
-									<span class="badge badge-green">Normal</span>
-								}
-							</td>
-							<td>
-								<form method="post" action={ templ.SafeURL("/portal/security/passkeys/" + k.ID + "/delete") }>
-									<input type="hidden" name="_csrf" value={ d.CSRF }/>
-									<button class="btn btn-danger btn-sm" type="submit">Delete</button>
-								</form>
-							</td>
-						</tr>
-					}
-				</tbody>
-			</table>
-			<div class="flex mt">
-				<input id="passkey-label" type="text" placeholder="Device alias, e.g. YubiKey" style="max-width:240px"/>
-				<button id="webauthn-register" class="btn" type="button">Bind new Passkey</button>
+				</div>
 			</div>
-		</div>
-		<div class="card">
-			<div class="flex between">
-				<h2>Active login sessions</h2>
-				<form method="post" action="/portal/security/sessions/revoke-all">
-					<input type="hidden" name="_csrf" value={ d.CSRF }/>
-					<button class="btn btn-danger btn-sm" type="submit">Log out all other sessions</button>
-				</form>
-			</div>
-			<table>
-				<thead><tr><th>IP</th><th>Client</th><th>Level</th><th>Last activity</th><th></th></tr></thead>
-				<tbody>
-					for _, s := range d.Sessions {
-						<tr>
-							<td>{ s.IP }</td>
-							<td class="muted">{ s.UserAgent }</td>
-							<td>{ s.Level }</td>
-							<td>{ fmtTime(s.LastSeen) }</td>
-							<td>
-								if s.Current {
-									<span class="badge badge-blue">Current session</span>
-								} else {
-									<form method="post" action={ templ.SafeURL("/portal/security/sessions/" + s.ID + "/revoke") }>
+			<div class="card">
+				<div class="panel-head">
+					<h2>Passkey devices</h2>
+					<p class="muted">Hardware keys and platform authenticators bound to this account.</p>
+				</div>
+				<div id="webauthn-error" class="alert alert-error" style="display:none"></div>
+				<table>
+					<thead><tr><th>Name</th><th>Created at</th><th>Last used</th><th>Status</th><th></th></tr></thead>
+					<tbody>
+						if len(d.Passkeys) == 0 {
+							<tr><td colspan="5" class="muted">No Passkey bound yet</td></tr>
+						}
+						for _, k := range d.Passkeys {
+							<tr>
+								<td>{ k.Label }</td>
+								<td class="mono">{ fmtTime(k.CreatedAt) }</td>
+								<td class="mono">{ fmtTimePtr(k.LastUsedAt) }</td>
+								<td>
+									if k.Clone {
+										<span class="badge badge-red">Suspected clone</span>
+									} else {
+										<span class="badge badge-green">Normal</span>
+									}
+								</td>
+								<td>
+									<form method="post" action={ templ.SafeURL("/portal/security/passkeys/" + k.ID + "/delete") }>
 										<input type="hidden" name="_csrf" value={ d.CSRF }/>
-										<button class="btn btn-secondary btn-sm" type="submit">Log out</button>
+										<button class="btn btn-danger btn-sm" type="submit">Delete</button>
 									</form>
-								}
-							</td>
-						</tr>
-					}
-				</tbody>
-			</table>
+								</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+				<div class="actions-row">
+					<input id="passkey-label" type="text" placeholder="Device alias, e.g. YubiKey" style="max-width:240px"/>
+					<button id="webauthn-register" class="btn" type="button">Bind new Passkey</button>
+				</div>
+			</div>
+			<div class="card">
+				<div class="panel-head flex between">
+					<div>
+						<h2>Active login sessions</h2>
+						<p class="muted">Devices currently signed in to this account.</p>
+					</div>
+					<form method="post" action="/portal/security/sessions/revoke-all">
+						<input type="hidden" name="_csrf" value={ d.CSRF }/>
+						<button class="btn btn-danger btn-sm" type="submit">Log out all other sessions</button>
+					</form>
+				</div>
+				<table>
+					<thead><tr><th>IP</th><th>Client</th><th>Level</th><th>Last activity</th><th></th></tr></thead>
+					<tbody>
+						for _, s := range d.Sessions {
+							<tr>
+								<td class="ip-cell">{ s.IP }</td>
+								<td class="ua-cell" title={ s.UserAgent }>{ fmtUserAgent(s.UserAgent) }</td>
+								<td><span class="badge">{ s.Level }</span></td>
+								<td class="mono">{ fmtTime(s.LastSeen) }</td>
+								<td>
+									if s.Current {
+										<span class="badge badge-blue">Current session</span>
+									} else {
+										<form method="post" action={ templ.SafeURL("/portal/security/sessions/" + s.ID + "/revoke") }>
+											<input type="hidden" name="_csrf" value={ d.CSRF }/>
+											<button class="btn btn-secondary btn-sm" type="submit">Log out</button>
+										</form>
+									}
+								</td>
+							</tr>
+						}
+					</tbody>
+				</table>
+			</div>
 		</div>
 	}
 }
