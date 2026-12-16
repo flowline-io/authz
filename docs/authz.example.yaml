@@ -9,9 +9,9 @@
 # Do not add keys named kek, kek_base64, or master_key; the process refuses to start.
 
 server:
-  addr: ":8080"
+  addr: ":6246"
   # Public origin used in redirects, OIDC issuer defaults, and OAuth callback URLs.
-  external_url: "http://localhost:8080"
+  external_url: "http://localhost:6246"
   # Only trust X-Forwarded-For and Remote-* from these sources; Remote-* from others is stripped.
   trusted_proxies: []
   shutdown_timeout: 15s
@@ -62,10 +62,10 @@ webauthn:
   rp_id: "localhost"
   rp_display_name: "authz"
   rp_origins:
-    - "http://localhost:8080"
+    - "http://localhost:6246"
 
 oidc:
-  issuer: "http://localhost:8080"
+  issuer: "http://localhost:6246"
   access_token_ttl: 1h
   id_token_ttl: 1h
   refresh_token_ttl: 720h

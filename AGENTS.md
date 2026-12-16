@@ -1,5 +1,10 @@
 # AGENTS.md — Engineering Rules and Red Lines
 
+## Decisions and docs
+
+- Non-trivial changes include an Agent Note in the same change. [scope](.agents/notes/README.md)
+- Standing orders stay here (short). Decision rationale lives in [Agent Notes](.agents/notes/README.md); do not restate trade-offs in this file.
+
 ## Dependency Direction
 - `cmd` -> `internal/server` -> `internal/{views,store}` & `pkg/*`, one-way only.
 - `pkg/*` must never import `internal/*` or `entgo.io/ent`; persistence interfaces are defined in pkg and implemented by `internal/store`.
@@ -29,3 +34,7 @@
 
 ## Code Generation
 - Do not hand-edit ent generated code; templ-generated `*_templ.go` files are committed.
+
+## See also
+
+- Agent Notes: [.agents/notes/README.md](.agents/notes/README.md)

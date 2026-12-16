@@ -35,7 +35,7 @@ services:
       AUTHZ_KEK: "${AUTHZ_KEK:?please set AUTHZ_KEK}"
       AUTHZ_BOOTSTRAP_ADMIN_PASS: "${AUTHZ_BOOTSTRAP_ADMIN_PASS:-}"
     expose:
-      - "8080"
+      - "6246"
 
   nginx:
     image: nginx:1.27-alpine

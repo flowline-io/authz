@@ -147,7 +147,7 @@ var externalIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 // Default returns the default config.
 func Default() *Config {
 	return &Config{
-		Server:   ServerConfig{Addr: ":8080", ExternalURL: "http://localhost:8080", ShutdownTimeout: 15 * time.Second, BodyLimitMB: 64},
+		Server:   ServerConfig{Addr: ":6246", ExternalURL: "http://localhost:6246", ShutdownTimeout: 15 * time.Second, BodyLimitMB: 64},
 		Database: DatabaseConfig{DSN: "postgres://authz:authz@localhost:5432/authz?sslmode=disable", MaxOpenConns: 20, MaxIdleConns: 5},
 		Redis:    RedisConfig{Addr: "localhost:6379", Prefix: "authz:"},
 		Log:      LogConfig{Level: "info"},
@@ -155,8 +155,8 @@ func Default() *Config {
 			Inactivity: 30 * time.Minute, Expiration: 12 * time.Hour, RememberMeDuration: 30 * 24 * time.Hour},
 		Security: SecurityConfig{KEKVersion: 1, RegulationMaxRetries: 5, RegulationFindTime: 2 * time.Minute, RegulationBanTime: 5 * time.Minute},
 		Proxy:    ProxyConfig{Timeout: 60 * time.Second},
-		WebAuthn: WebAuthnConfig{RPID: "localhost", RPDisplayName: "authz", RPOrigins: []string{"http://localhost:8080"}},
-		OIDC: OIDCConfig{Issuer: "http://localhost:8080", AccessTokenTTL: time.Hour, IDTokenTTL: time.Hour,
+		WebAuthn: WebAuthnConfig{RPID: "localhost", RPDisplayName: "authz", RPOrigins: []string{"http://localhost:6246"}},
+		OIDC: OIDCConfig{Issuer: "http://localhost:6246", AccessTokenTTL: time.Hour, IDTokenTTL: time.Hour,
 			RefreshTTL: 30 * 24 * time.Hour, AuthCodeTTL: 5 * time.Minute},
 	}
 }

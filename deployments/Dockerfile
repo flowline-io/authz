@@ -12,7 +12,7 @@ FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/authz /authz
 # authz.yaml is gitignored local config. Ship the example; override with a mount or AUTHZ_* env.
 COPY docs/authz.example.yaml /authz.yaml
-EXPOSE 8080
+EXPOSE 6246
 USER nonroot
 ENTRYPOINT ["/authz"]
 CMD ["serve", "-c", "/authz.yaml"]

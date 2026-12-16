@@ -28,7 +28,7 @@ func WithTimeout(d time.Duration) Option {
 	return func(h *Hub) { h.client.SetTimeout(d) }
 }
 
-// New creates a Hub. baseURL example: http://authz.internal:8080.
+// New creates a Hub. baseURL example: http://authz.internal:6246.
 func New(baseURL, projectToken string, opts ...Option) *Hub {
 	h := &Hub{baseURL: strings.TrimRight(baseURL, "/"), projectToken: projectToken}
 	h.client = resty.New().SetTimeout(60 * time.Second).SetLoggerWarnLevel(false)

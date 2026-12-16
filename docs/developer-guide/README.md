@@ -3,7 +3,7 @@
 ## SDK integration (pkg/sdk)
 
 ```go
-hub := sdk.New("http://authz.internal:8080", projectToken)
+hub := sdk.New("http://authz.internal:6246", projectToken)
 resp, body, err := hub.Conn("github-org-a").Get(ctx, "/user")
 client := hub.HTTPClientForConn("github-org-a") // inject into official SDKs
 err = sdk.VerifyWebhook(projectWebhookSecret, r.Header, rawBody)

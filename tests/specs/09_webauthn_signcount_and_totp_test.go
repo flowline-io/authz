@@ -48,7 +48,7 @@ var _ = Describe("09 WebAuthn SignCount clone protection and TOTP replay protect
 
 	It("A hardware key SignCount regression triggers an alert and rejects authentication", func() {
 		ctx := context.Background()
-		svc, err := authn.NewWebAuthnService("localhost", "authz", []string{"http://localhost:8080"})
+		svc, err := authn.NewWebAuthnService("localhost", "authz", []string{"http://localhost:6246"})
 		Expect(err).NotTo(HaveOccurred())
 		u := createUser(ctx, "dave", "staff")
 		// Seed a credential with sign_count=5; FinishLogin compares against the stored value.
