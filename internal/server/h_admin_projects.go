@@ -334,6 +334,9 @@ func (h *Admin) UserCreate(c fiber.Ctx) error {
 	cr := a.Store.Ent.User.Create().SetUsername(strings.TrimSpace(c.FormValue("username"))).SetEmail(strings.TrimSpace(c.FormValue("email"))).
 		SetDisplayName(c.FormValue("display_name")).SetPasswordHash(hash).SetUserScope(scope).SetMustChangePassword(true)
 	for _, g := range splitForm(c, "groups") {
+		if err := a.IAM.EnsureGroups(c.Context(), g); err != nil {
+			return err
+		}
 		gr, err := a.Store.Ent.Group.Query().Where(group.SlugEQ(g)).Only(c.Context())
 		if err != nil {
 			return back(c, "/admin/users", "err", "Unknown group: "+g)

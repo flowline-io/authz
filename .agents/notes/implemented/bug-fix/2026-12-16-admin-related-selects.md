@@ -11,7 +11,7 @@ After Provider ID became a dropdown, other admin forms still asked operators to 
 - Shared helpers in `h_admin_selects.go` load options from Ent (`providerSelectField`, `appSelectField`, `projectSelectField`, `connectionSelectField`, `bindingTargetSelectField`, `groupsMultiselectField`).
 - `Field.Type` gains `multiselect` (checkbox grid); optional selects may include `""` shown as "— none —".
 - Wire selects on Apps / Connections / Pools (provider), Connections (app), Users create/edit (groups), Group edit and OIDC create (project), and Project Authorization forms (project, target type/slug, connection).
-- Create handlers validate known providers/projects/groups where applicable. User group assignment no longer auto-creates missing group slugs.
+- Create handlers validate known providers/projects where applicable. User group assignment still calls `EnsureGroups` so API/tests can pass a new slug; the UI multiselect only lists existing groups.
 - Projects page uses `ProjectsPage` with multiple `FormBlock` cards instead of a single `Resource` create form.
 
 ## Alternatives considered

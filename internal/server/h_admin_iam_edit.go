@@ -110,6 +110,9 @@ func (h *Admin) UserUpdate(c fiber.Ctx) error {
 	}
 	up := a.Store.Ent.User.UpdateOneID(id).SetEmail(email).SetDisplayName(c.FormValue("display_name")).SetUserScope(scope).SetStatus(status).ClearGroups()
 	for _, g := range groups {
+		if err := a.IAM.EnsureGroups(c.Context(), g); err != nil {
+			return err
+		}
 		gr, err := a.Store.Ent.Group.Query().Where(group.SlugEQ(g)).Only(c.Context())
 		if err != nil {
 			return back(c, "/admin/users/"+id.String()+"/edit", "err", "Unknown group: "+g)
