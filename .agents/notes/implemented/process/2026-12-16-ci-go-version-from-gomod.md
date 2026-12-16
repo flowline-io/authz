@@ -10,22 +10,25 @@ workspaces and is never in the checkout.
 
 ## Decision
 
-- Point `go-version-file` at committed `go.mod` (`go 1.27.4`).
-- Drop `go.work` from the Docker build context `COPY` list for the same
-  reason.
+- Point `go-version-file` at committed `go.mod` (`go 1.27.4`), not at
+  `go.work`, so the toolchain pin stays next to the module require graph.
+- A separate note commits a minimal in-repo `go.work` so nested
+  `pkg/sdk` resolves for specs; that does not replace `go.mod` as the
+  version file for setup-go.
 
 ## Alternatives considered
 
-- Commit `go.work` — lost because the file is intentionally local and
-  already gitignored.
 - Hard-code `go-version: "1.27.4"` in workflows — lost because it can
   drift from `go.mod`.
+- Use `go-version-file: go.work` once the workspace is committed —
+  workable, but `go.mod` remains the clearer single pin for the main
+  module’s language version.
 
 ## Consequences
 
-- setup-go and image builds no longer depend on a workspace file.
-- Local developers may still use a private `go.work`; CI builds modules
-  independently via `go.mod` / `pkg/sdk/go.mod`.
+- setup-go no longer fails when a workspace file is missing or renamed.
+- Image builds may still `COPY go.work` for workspace-aware module
+  download; see the commit-go-work note.
 
 ## Verification
 

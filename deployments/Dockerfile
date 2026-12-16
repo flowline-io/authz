@@ -1,7 +1,7 @@
 # Multi-stage build: templ generate + go build CGO_ENABLED=0 -> distroless
 FROM golang:1.27.4 AS build
 WORKDIR /src
-COPY go.mod go.sum ./
+COPY go.mod go.sum go.work ./
 COPY pkg/sdk/go.mod pkg/sdk/go.sum ./pkg/sdk/
 RUN go mod download
 COPY . .

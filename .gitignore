@@ -18,10 +18,6 @@ coverage.html
 cpu.prof
 mem.prof
 
-# Go workspace
-go.work
-go.work.sum
-
 # Dependency directories (uncomment if not vendoring)
 # vendor/
 
