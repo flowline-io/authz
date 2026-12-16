@@ -32,6 +32,7 @@ func page(a *App, c fiber.Ctx, title, active string) viewmodel.Page {
 	if s := sess(c); s != nil {
 		p.CSRF = s.CSRFToken
 		p.Username = s.Username
+		p.ShowAdmin = s.UserScope == "staff"
 	} else if t, ok := c.Locals("ac.anon_csrf").(string); ok {
 		p.CSRF = t
 	}

@@ -15,6 +15,8 @@ type Page struct {
 	Flash     *Flash
 	Active    string
 	AdminBase string
+	// ShowAdmin is true for staff sessions that may open the admin console.
+	ShowAdmin bool
 	// Nav lists the admin sidebar keys visible to the current user; nil shows all.
 	Nav map[string]bool
 }

@@ -146,6 +146,9 @@ templ Portal(p viewmodel.Page) {
 					</div>
 					<div class="portal-user">
 						<span>{ p.Username }</span>
+						if p.ShowAdmin {
+							<a class="btn btn-secondary btn-sm" href="/admin/">Admin Console</a>
+						}
 						<form method="post" action="/portal/logout">
 							<input type="hidden" name="_csrf" value={ p.CSRF }/>
 							<button class="btn btn-secondary btn-sm" type="submit">Log out</button>
