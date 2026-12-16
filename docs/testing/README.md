@@ -6,7 +6,7 @@
 Without Docker, set `AUTHZ_TEST_PG_DSN` and `AUTHZ_TEST_REDIS_ADDR` to use external instances.
 
 Unit tests: `task test:unit` (or `go test ./pkg/... ./internal/...` and `cd pkg/sdk && go test ./...`).
-Lint: `task lint` runs revive with `revive.toml`.
+Lint: `go tool task lint` runs revive (pinned in `go.mod` `tool`) with `revive.toml`.
 
 ## The integration specs
 

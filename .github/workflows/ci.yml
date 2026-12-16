@@ -12,10 +12,6 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  # revive version matching the one used for local development.
-  REVIVE_VERSION: v1.14.0
-
 jobs:
   lint:
     name: Lint
@@ -31,15 +27,13 @@ jobs:
             go.sum
             pkg/sdk/go.sum
 
-      - name: Install revive
-        run: go install github.com/mgechev/revive@${REVIVE_VERSION}
-
+      # Versions come from the go.mod tool block (same as local `go tool task`).
       - name: revive
-        run: revive -config revive.toml ./...
+        run: go tool revive -config revive.toml ./...
 
       - name: revive (pkg/sdk)
-        working-directory: pkg/sdk
-        run: revive -config ../../revive.toml ./...
+        # Nested module has no tool block; invoke the root module's revive on the tree.
+        run: go tool revive -config revive.toml ./pkg/sdk/...
 
   build:
     name: Build
@@ -95,4 +89,4 @@ jobs:
       # Ginkgo rejects go test -parallel (it does not parallelize specs).
       # Use `ginkgo -p` only after SynchronizedBeforeSuite; suite shares one Env.
       - name: Integration specs
-        run: go test -race ./tests/specs/... -ginkgo.v
+        run: go tool ginkgo -v --fail-fast -race ./tests/specs/...

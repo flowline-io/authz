@@ -9,7 +9,7 @@ CI Lint stayed green while `revive` printed many `function-length` / `cyclomatic
 ## Decision
 
 - Set `ignoreGeneratedHeader = false` so ent/templ generated sources are not linted.
-- Set `errorCode = 1` and `warningCode = 1` so `task lint` and the CI revive steps fail on findings.
+- Set `errorCode = 1` and `warningCode = 1` so `go tool task lint` and the CI revive steps fail on findings.
 - Keep hand-written packages under the existing `function-length` / `cyclomatic` limits (split oversized helpers where needed).
 
 ## Alternatives considered
@@ -26,4 +26,4 @@ CI Lint stayed green while `revive` printed many `function-length` / `cyclomatic
 
 ## Verification
 
-`revive -config revive.toml ./...` and the same under `pkg/sdk` exit `0` with no findings; CI Lint uses the same config and non-zero exit codes.
+`go tool revive -config revive.toml ./...` and `./pkg/sdk/...` exit `0` with no findings; CI Lint uses the same config and non-zero exit codes.
