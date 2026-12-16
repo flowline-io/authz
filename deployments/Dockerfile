@@ -10,7 +10,8 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/authz ./cmd/authz
 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/authz /authz
-COPY authz.yaml /authz.yaml
+# authz.yaml is gitignored local config. Ship the example; override with a mount or AUTHZ_* env.
+COPY docs/authz.example.yaml /authz.yaml
 EXPOSE 8080
 USER nonroot
 ENTRYPOINT ["/authz"]

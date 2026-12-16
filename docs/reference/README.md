@@ -2,7 +2,7 @@
 
 ## Configuration
 
-`authz.yaml` holds non-secret runtime configuration. Environment variables override it with the prefix `AUTHZ_`, for example `AUTHZ_DATABASE_DSN` and `AUTHZ_REDIS_ADDR`. The KEK comes from `AUTHZ_KEK` or `security.kek_file`.
+`authz.yaml` holds non-secret runtime configuration. Copy [`docs/authz.example.yaml`](../authz.example.yaml) to `./authz.yaml` to start. Environment variables override the file with the prefix `AUTHZ_`, for example `AUTHZ_DATABASE_DSN` and `AUTHZ_REDIS_ADDR`. The KEK comes from `AUTHZ_KEK` or `security.kek_file`.
 
 | Section | Key | Description |
 | --- | --- | --- |
