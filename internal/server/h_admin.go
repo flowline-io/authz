@@ -151,26 +151,16 @@ func (h *Admin) Providers(c fiber.Ctx) error {
 		return err
 	}
 	p := viewmodel.ResourcePage{Page: page(h.App, c, "Provider Templates", "providers"),
-		Columns: []string{"ID", "Name", "Base URL (Origin)", "Auth type", "allowed_hosts", "Streaming"},
-		Note:    "base_url must be an origin only (e.g. https://api.openai.com), without a path."}
+		Columns: []string{"ID", "Name", "Base URL (Origin)", "Auth type", "allowed_hosts", "Streaming"}}
 	for _, r := range rows {
 		p.Rows = append(p.Rows, viewmodel.AdminRow{
 			Cells:   []string{r.ID, r.Name, r.BaseURL, string(r.AuthType), strings.Join(r.AllowedHosts, ", "), strconv.FormatBool(r.StreamRequest)},
+			Links:   []viewmodel.LinkAction{{Label: "Edit", URL: "/admin/providers/" + r.ID + "/edit"}},
 			Actions: []viewmodel.Action{{Label: "Delete", URL: "/admin/providers/" + r.ID + "/delete", Kind: "danger"}},
 		})
 	}
 	p.CreateURL = "/admin/providers"
-	p.Fields = []viewmodel.Field{
-		{Name: "id", Label: "ID", Required: true, Placeholder: "github"},
-		{Name: "name", Label: "Name", Required: true},
-		{Name: "base_url", Label: "Base URL (Origin)", Required: true, Placeholder: "https://api.github.com"},
-		{Name: "auth_type", Label: "Auth type", Type: "select", Options: []string{"oauth2", "bearer", "api_key_header", "basic"}},
-		{Name: "auth_config", Label: "auth_config (JSON)", Type: "textarea", Placeholder: `{"auth_url":"...","token_url":"...","webhook_account_id_path":"$.account.id"}`},
-		{Name: "allowed_hosts", Label: "allowed_hosts (comma-separated)"},
-		{Name: "strip_path_prefix", Label: "strip_path_prefix (optional)"},
-		{Name: "rate_limit_qps", Label: "Account-level total QPS (0 = unlimited)", Type: "number"},
-		{Name: "stream_request", Label: "Stream passthrough", Type: "checkbox"},
-	}
+	p.Fields = providerFields(true, "", "", "oauth2", "", "", "", "0", false)
 	return Render(c, 200, admin.Resource(p))
 }
 

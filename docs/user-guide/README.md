@@ -19,7 +19,7 @@
 
 ## Integration proxy
 
-1. **Create a Provider**: Admin console, Provider Templates. `base_url` must be an origin only.
+1. **Create a Provider**: Admin console, Provider Templates. `base_url` must be an origin only. Use **Edit** to change an existing template (ID is immutable).
 2. **Create an App / Connection**: on the Apps page you can start OAuth authorization; on the Connections page you can force refresh.
 3. **Rotate a static key**: Connections, "Rotate credentials". Enter the new API key or Basic credentials; empty fields keep their current value. Stored secrets are never displayed.
 4. **Account pools**: create a pool with members written as `slug`, `slug:weight` or `slug:weight:priority` (for example `openai-key-01:3, openai-key-02:1`). "Edit" on a pool changes strategy, enabled state and member weights.

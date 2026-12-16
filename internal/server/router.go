@@ -130,6 +130,8 @@ func mountAdmin(f *fiber.App, a *App) {
 	admin.Get("/", ad.Dashboard)
 	admin.Get("/providers", ad.Providers)
 	admin.Post("/providers", ad.ProviderCreate)
+	admin.Get("/providers/:id/edit", ad.ProviderEditPage)
+	admin.Post("/providers/:id/edit", ad.ProviderUpdate)
 	admin.Post("/providers/:id/delete", ad.ProviderDelete)
 	admin.Get("/apps", ad.Apps)
 	admin.Post("/apps", ad.AppCreate)

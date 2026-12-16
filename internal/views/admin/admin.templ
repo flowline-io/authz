@@ -40,7 +40,7 @@ templ field(f viewmodel.Field) {
 		<label for={ "f-" + f.Name }>{ f.Label }</label>
 		switch f.Type {
 			case "select":
-				<select id={ "f-" + f.Name } name={ f.Name }>
+				<select id={ "f-" + f.Name } name={ f.Name } if f.Required { required }>
 					for _, o := range f.Options {
 						<option value={ o } if o == f.Value { selected }>{ o }</option>
 					}
@@ -63,6 +63,20 @@ templ field(f viewmodel.Field) {
 templ actionButtons(csrf string, actions []viewmodel.Action) {
 	<div class="flex row-actions">
 		for _, a := range actions {
+			<form method="post" action={ templ.SafeURL(a.URL) }>
+				<input type="hidden" name="_csrf" value={ csrf }/>
+				<button class={ "btn", "btn-sm", kindClass(a.Kind) } type="submit">{ a.Label }</button>
+			</form>
+		}
+	</div>
+}
+
+templ rowActions(csrf string, r viewmodel.AdminRow) {
+	<div class="flex row-actions">
+		for _, l := range r.Links {
+			<a class="btn btn-sm btn-secondary" href={ templ.SafeURL(l.URL) }>{ l.Label }</a>
+		}
+		for _, a := range r.Actions {
 			<form method="post" action={ templ.SafeURL(a.URL) }>
 				<input type="hidden" name="_csrf" value={ csrf }/>
 				<button class={ "btn", "btn-sm", kindClass(a.Kind) } type="submit">{ a.Label }</button>
@@ -102,7 +116,7 @@ templ resourceTable(csrf string, cols []string, rows []viewmodel.AdminRow) {
 					for _, c := range r.Cells {
 						<td>{ c }</td>
 					}
-					<td>@actionButtons(csrf, r.Actions)</td>
+					<td>@rowActions(csrf, r)</td>
 				</tr>
 			}
 		</tbody>

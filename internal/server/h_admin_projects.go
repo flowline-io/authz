@@ -58,7 +58,7 @@ func (h *Admin) Pools(c fiber.Ctx) error {
 	}
 	p.Fields = []viewmodel.Field{
 		{Name: "slug", Label: "Slug", Required: true, Placeholder: "openai-prod-pool"},
-		{Name: "provider_id", Label: "Provider ID", Required: true},
+		h.providerSelectField(c.Context()),
 		{Name: "strategy", Label: "Policy", Type: "select", Options: []string{"round_robin", "failover"}},
 		{Name: "members", Label: "Members (comma-separated: slug, slug:weight or slug:weight:priority; in order)"},
 	}
@@ -67,8 +67,12 @@ func (h *Admin) Pools(c fiber.Ctx) error {
 
 func (h *Admin) PoolCreate(c fiber.Ctx) error {
 	a := h.App
+	providerID := strings.TrimSpace(c.FormValue("provider_id"))
+	if err := h.requireProvider(c.Context(), providerID); err != nil {
+		return back(c, "/admin/pools", "err", err.Error())
+	}
 	pl, err := a.Store.Ent.ConnectionPool.Create().SetSlug(strings.TrimSpace(c.FormValue("slug"))).
-		SetProviderID(strings.TrimSpace(c.FormValue("provider_id"))).
+		SetProviderID(providerID).
 		SetStrategy(connectionpool.Strategy(c.FormValue("strategy"))).Save(c.Context())
 	if err != nil {
 		return back(c, "/admin/pools", "err", "Save failed: "+err.Error())

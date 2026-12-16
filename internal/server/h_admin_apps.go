@@ -51,7 +51,7 @@ func (h *Admin) Apps(c fiber.Ctx) error {
 	}
 	p.CreateURL = "/admin/apps"
 	p.Fields = []viewmodel.Field{
-		{Name: "provider_id", Label: "Provider ID", Required: true},
+		h.providerSelectField(c.Context()),
 		{Name: "slug", Label: "Slug", Required: true, Placeholder: "github-prod"},
 		{Name: "display_name", Label: "Display name"},
 		{Name: "client_id", Label: "Client ID"},
@@ -64,8 +64,12 @@ func (h *Admin) Apps(c fiber.Ctx) error {
 
 func (h *Admin) AppCreate(c fiber.Ctx) error {
 	a := h.App
+	providerID := strings.TrimSpace(c.FormValue("provider_id"))
+	if err := h.requireProvider(c.Context(), providerID); err != nil {
+		return back(c, "/admin/apps", "err", err.Error())
+	}
 	id := uuid.New()
-	cr := a.Store.Ent.App.Create().SetID(id).SetProviderID(strings.TrimSpace(c.FormValue("provider_id"))).
+	cr := a.Store.Ent.App.Create().SetID(id).SetProviderID(providerID).
 		SetSlug(strings.TrimSpace(c.FormValue("slug"))).SetDisplayName(c.FormValue("display_name")).
 		SetClientID(c.FormValue("client_id")).SetCustomScopes(splitList(c.FormValue("custom_scopes")))
 	sec := store.AppSecrets{ClientSecret: c.FormValue("client_secret"), WebhookSecret: c.FormValue("webhook_secret")}
@@ -191,7 +195,7 @@ func (h *Admin) Connections(c fiber.Ctx) error {
 	p.CreateURL = "/admin/connections"
 	p.Fields = []viewmodel.Field{
 		{Name: "slug", Label: "Slug", Required: true, Placeholder: "openai-key-01"},
-		{Name: "provider_id", Label: "Provider ID", Required: true},
+		h.providerSelectField(c.Context()),
 		{Name: "app_slug", Label: "Owning App slug (may be empty for plain API keys)"},
 		{Name: "external_account_id", Label: "external_account_id (webhook routing)"},
 		{Name: "display_name", Label: "Display name"},
@@ -210,9 +214,13 @@ func (h *Admin) Connections(c fiber.Ctx) error {
 
 func (h *Admin) ConnectionCreate(c fiber.Ctx) error {
 	a := h.App
+	providerID := strings.TrimSpace(c.FormValue("provider_id"))
+	if err := h.requireProvider(c.Context(), providerID); err != nil {
+		return back(c, "/admin/connections", "err", err.Error())
+	}
 	id := uuid.New()
 	cr := a.Store.Ent.Connection.Create().SetID(id).SetSlug(strings.TrimSpace(c.FormValue("slug"))).
-		SetProviderID(strings.TrimSpace(c.FormValue("provider_id"))).
+		SetProviderID(providerID).
 		SetExternalAccountID(strings.TrimSpace(c.FormValue("external_account_id"))).SetDisplayName(c.FormValue("display_name"))
 	if as := strings.TrimSpace(c.FormValue("app_slug")); as != "" {
 		ap, err := a.Store.Ent.App.Query().Where(app.SlugEQ(as)).Only(c.Context())
