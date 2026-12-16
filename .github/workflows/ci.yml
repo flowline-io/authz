@@ -86,11 +86,11 @@ jobs:
         run: docker info
 
       - name: Unit tests
-        run: go test -race ./pkg/... ./internal/server/...
+        run: go test -race -parallel 10 ./pkg/... ./internal/server/...
 
       - name: Unit tests (pkg/sdk)
         working-directory: pkg/sdk
-        run: go test -race ./...
+        run: go test -race -parallel 10 ./...
 
       - name: Integration specs
-        run: go test -race ./tests/specs/... -ginkgo.v
+        run: go test -race -parallel 10 ./tests/specs/... -ginkgo.v
