@@ -517,6 +517,9 @@ func (h *Portal) Security(c fiber.Ctx) error {
 	if pending, _ := a.Store.Redis.Client.Get(c.Context(), a.Store.Redis.Prefix+"kv:totp:pending:"+s.UserID).Result(); pending != "" && !d.TOTPEnabled {
 		d.TOTPSecret = pending
 		d.TOTPURI = authn.TOTPURI("authz", u.Username, pending)
+		if qr, err := authn.TOTPQRDataURL(d.TOTPURI); err == nil {
+			d.TOTPQR = qr
+		}
 	}
 	rows, _ := a.IAM.WebAuthnCredentials(c.Context(), u.ID)
 	for _, r := range rows {

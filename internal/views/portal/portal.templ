@@ -245,9 +245,16 @@ templ Security(d viewmodel.SecurityData) {
 							<button class="btn btn-danger btn-sm" type="submit">Disable TOTP</button>
 						</form>
 					} else if d.TOTPSecret != "" {
-						<p class="muted">Add this secret to your authenticator app, then enter the 6-digit code to confirm.</p>
+						<p class="muted">Scan the QR code with your authenticator app, then enter the 6-digit code to confirm.</p>
+						if d.TOTPQR != "" {
+							<img class="totp-qr" src={ templ.SafeURL(d.TOTPQR) } width="192" height="192" alt="TOTP QR code"/>
+						}
+						<p class="muted">Or enter this secret manually:</p>
 						<p class="mono">{ d.TOTPSecret }</p>
-						<p class="mono muted">{ d.TOTPURI }</p>
+						<details class="mt">
+							<summary class="muted">otpauth URI</summary>
+							<p class="mono muted">{ d.TOTPURI }</p>
+						</details>
 						<form method="post" action="/portal/security/totp/confirm">
 							<input type="hidden" name="_csrf" value={ d.CSRF }/>
 							<label>Confirmation code</label>

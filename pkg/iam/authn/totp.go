@@ -7,11 +7,14 @@ import (
 	"crypto/sha1"
 	"crypto/subtle"
 	"encoding/base32"
+	"encoding/base64"
 	"encoding/binary"
 	"fmt"
 	"net/url"
 	"strings"
 	"time"
+
+	qrcode "github.com/skip2/go-qrcode"
 )
 
 // ReplayGuard records totp_used:{uid}:{step} to block replay within 90 seconds.
@@ -35,6 +38,15 @@ func GenerateTOTPSecret() (string, error) {
 func TOTPURI(issuer, account, secret string) string {
 	return fmt.Sprintf("otpauth://totp/%s:%s?secret=%s&issuer=%s&algorithm=SHA1&digits=6&period=30",
 		url.PathEscape(issuer), url.PathEscape(account), secret, url.QueryEscape(issuer))
+}
+
+// TOTPQRDataURL encodes an otpauth URI as a PNG data URL for authenticator apps.
+func TOTPQRDataURL(otpauthURI string) (string, error) {
+	png, err := qrcode.Encode(otpauthURI, qrcode.Medium, 192)
+	if err != nil {
+		return "", err
+	}
+	return "data:image/png;base64," + base64.StdEncoding.EncodeToString(png), nil
 }
 
 func hotp(secret []byte, counter uint64) string {

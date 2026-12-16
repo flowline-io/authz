@@ -83,6 +83,7 @@ type SecurityData struct {
 	TOTPEnabled   bool
 	TOTPSecret    string
 	TOTPURI       string
+	TOTPQR        string // data:image/png;base64,... for otpauth URI
 	RecoveryCodes []string
 	Passkeys      []PasskeyItem
 	Sessions      []SessionItem

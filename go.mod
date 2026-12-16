@@ -16,6 +16,7 @@ require (
 	github.com/onsi/gomega v1.45.0
 	github.com/redis/go-redis/v9 v9.24.1
 	github.com/rs/zerolog v1.35.1
+	github.com/skip2/go-qrcode v0.0.0-20200617195104-da1b6568686e
 	github.com/spf13/cobra v1.7.0
 	github.com/spf13/pflag v1.0.10
 	github.com/spf13/viper v1.21.0
