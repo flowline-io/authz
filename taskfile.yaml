@@ -18,6 +18,11 @@ tasks:
       - go install entgo.io/ent/cmd/ent@v0.14.6
       - echo "If ent generate reports 'package context without types', run go get golang.org/x/tools@latest in a temporary directory and then run go install again"
 
+  run:
+    desc: Start the authz server (serve)
+    cmds:
+      - go run ./cmd/authz serve {{.CLI_ARGS}}
+
   lint:
     desc: Run revive checks (revive.toml) on the main module and pkg/sdk
     cmds:
@@ -63,7 +68,19 @@ tasks:
       - go run ./cmd/authz migrate
 
   kek:generate:
-    desc: Generate a base64-encoded 32-byte KEK (store it safely and do not commit it)
+    desc: Write a gitignored ./kek file (base64 32-byte KEK); refuses to overwrite
+    status:
+      - test -f kek
     cmds:
-      - go run ./cmd/authz version >/dev/null
-      - echo "Use openssl rand -base64 32 to generate it and set it as AUTHZ_KEK"
+      - cmd: |
+          $b = New-Object byte[] 32
+          [System.Security.Cryptography.RandomNumberGenerator]::Fill($b)
+          [Convert]::ToBase64String($b) | Set-Content -NoNewline -Path kek -Encoding ascii
+          Add-Content -Path kek -Value ''
+          Write-Host 'wrote ./kek; set security.kek_file: "kek" (or AUTHZ_KEK)'
+        platforms: [windows]
+      - cmd: |
+          umask 077
+          openssl rand -base64 32 > kek
+          echo 'wrote ./kek; set security.kek_file: "kek" (or AUTHZ_KEK)'
+        platforms: [linux, darwin]
