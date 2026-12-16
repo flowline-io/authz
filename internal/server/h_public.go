@@ -57,8 +57,7 @@ func (h *Public) Webhook(c fiber.Ctx) error {
 		return c.Status(500).JSON(fiber.Map{"error": "decrypt_failed"})
 	}
 	body := append([]byte(nil), c.Body()...)
-	hdr := fiber2http(c)
-	if err := webhook.VerifyUpstream(ac.WebhookSignatureStyle, secrets.WebhookSecret, hdr, body, time.Now()); err != nil {
+	if err := webhook.VerifyUpstream(ac.WebhookSignatureStyle, secrets.WebhookSecret, fiber2http(c), body, time.Now()); err != nil {
 		return c.Status(401).JSON(fiber.Map{"error": "invalid_signature"})
 	}
 
@@ -72,19 +71,8 @@ func (h *Public) Webhook(c fiber.Ctx) error {
 
 	ext := connector.ExtractJSONPath(body, ac.WebhookAccountIDPath)
 	eventType := connector.ExtractJSONPath(body, ac.WebhookEventTypePath)
-	eventID := ""
-	if ac.WebhookEventIDHeader != "" {
-		eventID = c.Get(ac.WebhookEventIDHeader)
-	}
-	if eventID == "" {
-		eventID = c.Get("X-GitHub-Delivery")
-	}
-	if eventID == "" {
-		sum := sha256.Sum256(append([]byte(appID.String()), body...))
-		eventID = hex.EncodeToString(sum[:16])
-	}
+	eventID := webhookEventID(c, ac.WebhookEventIDHeader, appID, body)
 
-	// idempotent deduplication
 	fresh, err := a.Store.Redis.FirstSeen(c.Context(), "webhook:"+appID.String()+":"+eventID, 24*time.Hour)
 	if err != nil {
 		return c.Status(500).JSON(fiber.Map{"error": "idempotency_error"})
@@ -95,17 +83,7 @@ func (h *Public) Webhook(c fiber.Ctx) error {
 
 	msg := webhook.InboundMessage{EventID: eventID, AppID: appID.String(), ExternalAccountID: ext, EventType: eventType, Payload: body, ReceivedAt: time.Now().Unix()}
 	status := webhookevent.DeliveryStatusReceived
-	if ext != "" {
-		if conn, err := a.Webhooks.ConnectionByExternalAccount(c.Context(), appID, ext); err == nil {
-			msg.ConnectionID = conn.ID.String()
-		}
-	} else {
-		// No account extraction path configured: if the App has exactly one connection, attribute to it directly
-		conns, _ := a.Store.Ent.Connection.Query().Where(connection.AppIDEQ(appID)).Limit(2).All(c.Context())
-		if len(conns) == 1 {
-			msg.ConnectionID = conns[0].ID.String()
-		}
-	}
+	msg.ConnectionID = h.resolveWebhookConnection(c.Context(), appID, ext)
 	if msg.ConnectionID == "" {
 		status = webhookevent.DeliveryStatusIgnored
 	}
@@ -118,14 +96,39 @@ func (h *Public) Webhook(c fiber.Ctx) error {
 
 	if msg.ConnectionID != "" {
 		payload, _ := sonic.Marshal(msg)
-		// Fiber may reuse Context after the request ends; write to the bus with a context detached from cancel
-		pubCtx := context.WithoutCancel(c.Context())
 		if _, err := a.Bus.Publish(event.TopicWebhookInbound, payload, nil); err != nil {
-			_ = pubCtx
 			return c.Status(500).JSON(fiber.Map{"error": "enqueue_failed"})
 		}
 	}
 	return c.Status(200).JSON(fiber.Map{"status": "accepted", "event_id": eventID})
+}
+
+func webhookEventID(c fiber.Ctx, header string, appID uuid.UUID, body []byte) string {
+	if header != "" {
+		if id := c.Get(header); id != "" {
+			return id
+		}
+	}
+	if id := c.Get("X-GitHub-Delivery"); id != "" {
+		return id
+	}
+	sum := sha256.Sum256(append([]byte(appID.String()), body...))
+	return hex.EncodeToString(sum[:16])
+}
+
+func (h *Public) resolveWebhookConnection(ctx context.Context, appID uuid.UUID, ext string) string {
+	if ext != "" {
+		if conn, err := h.App.Webhooks.ConnectionByExternalAccount(ctx, appID, ext); err == nil {
+			return conn.ID.String()
+		}
+		return ""
+	}
+	// No account extraction path configured: if the App has exactly one connection, attribute to it directly
+	conns, _ := h.App.Store.Ent.Connection.Query().Where(connection.AppIDEQ(appID)).Limit(2).All(ctx)
+	if len(conns) == 1 {
+		return conns[0].ID.String()
+	}
+	return ""
 }
 
 func fiber2http(c fiber.Ctx) http.Header {

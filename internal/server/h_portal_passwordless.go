@@ -63,7 +63,39 @@ func (h *Portal) PasswordlessFinish(c fiber.Ctx) error {
 	}
 	var owner *ent.User
 	var flagged bool
-	handler := func(rawID, userHandle []byte) (webauthn.User, error) {
+	handler := h.passwordlessDiscover(c, &owner, &flagged)
+	fail := func(username string) error {
+		if locked, _ := a.Reg.Fail(c.Context(), ip, "passkey"); locked {
+			_ = a.Notify.Notify(c.Context(), notify.Event{Type: "regulation_locked", Severity: "warn", Title: "Too many failed Passkey login attempts; temporarily locked", Fields: map[string]any{"ip": ip}})
+		}
+		h.audit(c, "login_passkey_failed", nil, username, 401)
+		return JSON(c, 401, fiber.Map{"error": "Passkey verification failed"})
+	}
+	_, cred, err := a.WebAuthn.FinishPasswordless(sd.SessionData, c.Body(), handler)
+	if err != nil || owner == nil {
+		if cred != nil && cred.Authenticator.CloneWarning {
+			name := usernameOrEmpty(owner)
+			_ = a.IAM.MarkCloneWarning(c.Context(), cred.ID)
+			_ = a.Notify.Notify(c.Context(), notify.Event{Type: "webauthn_clone_warning", Severity: "error", Title: "WebAuthn SignCount regressed; suspected credential clone", Fields: map[string]any{"username": name}})
+			h.audit(c, "webauthn_clone_detected", nil, name, 401)
+		}
+		return fail(usernameOrEmpty(owner))
+	}
+	if flagged || owner.Status != entuser.StatusActive {
+		return fail(owner.Username)
+	}
+	if locked, lerr := a.Reg.IsLocked(c.Context(), ip, owner.Username); lerr == nil && locked {
+		h.audit(c, "login_locked", nil, owner.Username, 429)
+		return JSON(c, 429, fiber.Map{"error": "Too many attempts; temporarily locked"})
+	}
+	_ = a.IAM.UpdateWebAuthnSignCount(c.Context(), cred.ID, authn.FromWebAuthn(cred))
+	_ = a.Reg.Success(c.Context(), ip, "passkey")
+	return h.issuePasswordlessSession(c, owner, cred)
+}
+
+func (h *Portal) passwordlessDiscover(c fiber.Ctx, owner **ent.User, flagged *bool) func(rawID, userHandle []byte) (webauthn.User, error) {
+	a := h.App
+	return func(rawID, userHandle []byte) (webauthn.User, error) {
 		row, err := a.Store.Ent.WebauthnCredential.Query().Where(webauthncredential.CredentialIDEQ(rawID)).Only(c.Context())
 		if err != nil {
 			return nil, err
@@ -75,8 +107,8 @@ func (h *Portal) PasswordlessFinish(c fiber.Ctx) error {
 		if err != nil {
 			return nil, err
 		}
-		owner = u
-		flagged = row.CloneWarning
+		*owner = u
+		*flagged = row.CloneWarning
 		stored, err := a.IAM.StoredCredentials(c.Context(), u.ID)
 		if err != nil {
 			return nil, err
@@ -87,46 +119,16 @@ func (h *Portal) PasswordlessFinish(c fiber.Ctx) error {
 		}
 		return wu, nil
 	}
-	fail := func(username string) error {
-		if locked, _ := a.Reg.Fail(c.Context(), ip, "passkey"); locked {
-			_ = a.Notify.Notify(c.Context(), notify.Event{Type: "regulation_locked", Severity: "warn", Title: "Too many failed Passkey login attempts; temporarily locked", Fields: map[string]any{"ip": ip}})
-		}
-		h.audit(c, "login_passkey_failed", nil, username, 401)
-		return JSON(c, 401, fiber.Map{"error": "Passkey verification failed"})
-	}
-	_, cred, err := a.WebAuthn.FinishPasswordless(sd.SessionData, c.Body(), handler)
-	if err != nil || owner == nil {
-		if cred != nil && cred.Authenticator.CloneWarning {
-			_ = a.IAM.MarkCloneWarning(c.Context(), cred.ID)
-			name := ""
-			if owner != nil {
-				name = owner.Username
-			}
-			_ = a.Notify.Notify(c.Context(), notify.Event{Type: "webauthn_clone_warning", Severity: "error", Title: "WebAuthn SignCount regressed; suspected credential clone", Fields: map[string]any{"username": name}})
-			h.audit(c, "webauthn_clone_detected", nil, name, 401)
-		}
-		name := ""
-		if owner != nil {
-			name = owner.Username
-		}
-		return fail(name)
-	}
-	if flagged || owner.Status != entuser.StatusActive {
-		return fail(owner.Username)
-	}
-	if locked, lerr := a.Reg.IsLocked(c.Context(), ip, owner.Username); lerr == nil && locked {
-		h.audit(c, "login_locked", nil, owner.Username, 429)
-		return JSON(c, 429, fiber.Map{"error": "Too many attempts; temporarily locked"})
-	}
-	_ = a.IAM.UpdateWebAuthnSignCount(c.Context(), cred.ID, authn.FromWebAuthn(cred))
-	_ = a.Reg.Success(c.Context(), ip, "passkey")
+}
 
+func (h *Portal) issuePasswordlessSession(c fiber.Ctx, owner *ent.User, cred *webauthn.Credential) error {
+	a := h.App
 	now := time.Now()
 	st := &session.SessionState{
 		UserID: owner.ID.String(), Username: owner.Username, Email: owner.Email, DisplayName: owner.DisplayName,
 		UserScope: string(owner.UserScope), Groups: store.GroupSlugs(owner),
 		AuthenticationLevel: session.LevelOneFactor, AuthMethods: []string{"hwk"},
-		FirstFactorAt: now, ClientIP: ip, UserAgent: c.Get("User-Agent"),
+		FirstFactorAt: now, ClientIP: h.ip(c), UserAgent: c.Get("User-Agent"),
 	}
 	if cred.Flags.UserVerified {
 		st.AuthenticationLevel = session.LevelTwoFactor
@@ -148,6 +150,13 @@ func (h *Portal) PasswordlessFinish(c fiber.Ctx) error {
 		target = withRD("/portal/2fa", rd)
 	}
 	return JSON(c, 200, fiber.Map{"redirect": target})
+}
+
+func usernameOrEmpty(u *ent.User) string {
+	if u == nil {
+		return ""
+	}
+	return u.Username
 }
 
 var _ = uuid.Nil

@@ -92,5 +92,7 @@ jobs:
         working-directory: pkg/sdk
         run: go test -race -parallel 10 ./...
 
+      # Ginkgo rejects go test -parallel (it does not parallelize specs).
+      # Use `ginkgo -p` only after SynchronizedBeforeSuite; suite shares one Env.
       - name: Integration specs
-        run: go test -race -parallel 10 ./tests/specs/... -ginkgo.v
+        run: go test -race ./tests/specs/... -ginkgo.v

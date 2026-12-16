@@ -1,8 +1,12 @@
-ignoreGeneratedHeader = true
+# revive: false = skip files whose first comment matches
+# "// Code generated ... DO NOT EDIT." (Go generated-code convention).
+# true means "do not special-case generated headers" and lints them.
+ignoreGeneratedHeader = false
 severity = "warning"
 confidence = 0.8
-errorCode = 0
-warningCode = 0
+# Non-zero so `task lint` / CI fail when warnings or errors are reported.
+errorCode = 1
+warningCode = 1
 
 [rule.blank-imports]
 [rule.context-as-argument]

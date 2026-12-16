@@ -182,36 +182,11 @@ func (m *TokenManager) refreshLocked(ctx context.Context, connID, stale string, 
 	if err != nil {
 		return nil, err
 	}
-	deadline := time.Now().Add(m.opts.LockWait)
-	for {
-		ok, err := m.locker.Acquire(ctx, lockKey(connID), owner, m.opts.LockTTL)
-		if err != nil {
-			return nil, err
-		}
-		if ok {
-			break
-		}
-		if time.Now().After(deadline) {
-			return nil, ErrLockTimeout
-		}
-		// If another lock holder finished refreshing while waiting, use that result directly.
-		if c, err := m.repo.GetConnection(ctx, connID); err == nil {
-			if force && stale != "" && c.Credentials.AccessToken != stale {
-				return &c.Credentials, nil
-			}
-			if !force && !m.needsRefresh(&c.Credentials) {
-				return &c.Credentials, nil
-			}
-		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(50 * time.Millisecond):
-		}
+	if early, err := m.waitRefreshLock(ctx, connID, stale, force, owner); early != nil || err != nil {
+		return early, err
 	}
 	defer func() { _ = m.locker.Release(context.WithoutCancel(ctx), lockKey(connID), owner) }()
 
-	// Double-check: re-read the latest database state.
 	conn, err := m.repo.GetConnection(ctx, connID)
 	if err != nil {
 		return nil, err
@@ -231,7 +206,41 @@ func (m *TokenManager) refreshLocked(ctx context.Context, connID, stale string, 
 	if conn.Credentials.RefreshToken == "" {
 		return nil, ErrNoRefreshToken
 	}
+	return m.refreshWithRetry(ctx, connID, conn)
+}
 
+// waitRefreshLock spins until the lock is held, or returns credentials another holder already refreshed.
+func (m *TokenManager) waitRefreshLock(ctx context.Context, connID, stale string, force bool, owner string) (*Credentials, error) {
+	deadline := time.Now().Add(m.opts.LockWait)
+	for {
+		ok, err := m.locker.Acquire(ctx, lockKey(connID), owner, m.opts.LockTTL)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			return nil, nil
+		}
+		if time.Now().After(deadline) {
+			return nil, ErrLockTimeout
+		}
+		// If another lock holder finished refreshing while waiting, use that result directly.
+		if c, err := m.repo.GetConnection(ctx, connID); err == nil {
+			if force && stale != "" && c.Credentials.AccessToken != stale {
+				return &c.Credentials, nil
+			}
+			if !force && !m.needsRefresh(&c.Credentials) {
+				return &c.Credentials, nil
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+}
+
+func (m *TokenManager) refreshWithRetry(ctx context.Context, connID string, conn *Connection) (*Credentials, error) {
 	for attempt := 0; attempt < 3; attempt++ {
 		newTok, err := m.refresh.Refresh(ctx, conn)
 		if err != nil {

@@ -46,11 +46,24 @@ func NewFiber(a *App) *fiber.App {
 		return c.JSON(fiber.Map{"status": "ok"})
 	})
 
+	mountPublic(f, a)
+	mountPortal(f, a)
+	mountOIDC(f, a)
+	mountAuthz(f, a)
+	mountProxy(f, a)
+	mountAdmin(f, a)
+
+	f.Get("/", func(c fiber.Ctx) error { return c.Redirect().To("/portal/") })
+	return f
+}
+
+func mountPublic(f *fiber.App, a *App) {
 	pub := NewPublic(a)
 	f.Post("/public/webhooks/:app_id", pub.Webhook)
 	f.Get("/public/oauth/callback/:app_id", pub.OAuthCallback)
+}
 
-	// Portal
+func mountPortal(f *fiber.App, a *App) {
 	p := NewPortal(a)
 	portal := f.Group("/portal", Session(a, false, "/portal/login"), CSRF(a))
 	portal.Get("/", p.Index)
@@ -81,8 +94,9 @@ func NewFiber(a *App) *fiber.App {
 	sec.Post("/passkeys/:id/delete", p.PasskeyDelete)
 	sec.Post("/sessions/:id/revoke", p.SessionRevoke)
 	sec.Post("/sessions/revoke-all", p.SessionsRevokeAll)
+}
 
-	// OIDC
+func mountOIDC(f *fiber.App, a *App) {
 	o := NewOIDC(a)
 	f.Get("/.well-known/openid-configuration", o.Discovery)
 	f.Get("/.well-known/jwks.json", o.JWKS)
@@ -95,19 +109,22 @@ func NewFiber(a *App) *fiber.App {
 	oa.Post("/introspect", o.Introspect)
 	oa.Post("/revoke", o.Revoke)
 	oa.Get("/logout", o.Logout)
+}
 
-	// Authz subrequest (internal network only)
+func mountAuthz(f *fiber.App, a *App) {
 	az := NewAuthz(a)
 	authz := f.Group("/api/authz", Session(a, false, "/portal/login"))
 	authz.Get("/auth-request", az.AuthRequest)
 	authz.Get("/forward-auth", az.ForwardAuth)
 	authz.All("/auth-request", az.AuthRequest)
+}
 
-	// Outbound proxy (internal network only)
+func mountProxy(f *fiber.App, a *App) {
 	px := NewProxy(a)
 	f.All("/v1/proxy/:target_type/:slug/*", ProjectToken(a), px.Handle)
+}
 
-	// Admin: require two_factor + staff RBAC
+func mountAdmin(f *fiber.App, a *App) {
 	ad := NewAdmin(a)
 	admin := f.Group("/admin", Session(a, true, "/portal/login"), RBAC(a), ProjectRBAC(a), CSRF(a))
 	admin.Get("/", ad.Dashboard)
@@ -164,7 +181,4 @@ func NewFiber(a *App) *fiber.App {
 	admin.Get("/audit", ad.Audit)
 	admin.Get("/playground", ad.Playground)
 	admin.Post("/playground", ad.PlaygroundRun)
-
-	f.Get("/", func(c fiber.Ctx) error { return c.Redirect().To("/portal/") })
-	return f
 }
