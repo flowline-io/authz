@@ -1,8 +1,39 @@
+# Binaries
 /bin/
 *.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Test binaries
+*.test
+
+# Coverage / profiling
+*.out
+coverage.out
+coverage.html
+*.prof
+*.pprof
+cpu.prof
+mem.prof
+
+# Go workspace
+go.work
+go.work.sum
+
+# Dependency directories (uncomment if not vendoring)
+# vendor/
+
+# Debug
+__debug_bin*
+
+# Logs / env / secrets
 *.log
 .env
 secrets/
 kek*
 !**/keyrotate*
-coverage.out
+
+# Project config
+authz.yaml
