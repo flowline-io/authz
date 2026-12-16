@@ -282,8 +282,11 @@ func (h *Admin) WebhookReplay(c fiber.Ctx) error {
 
 func (h *Admin) Audit(c fiber.Ctx) error {
 	a := h.App
-	f := viewmodel.AuditFilter{Actor: c.Query("actor"), Project: c.Query("project"), Level: c.Query("level"), Action: c.Query("action")}
-	q := a.Store.Ent.AuditLog.Query().Order(ent.Desc(auditlog.FieldCreatedAt)).Limit(200)
+	f := viewmodel.AuditFilter{
+		Actor: c.Query("actor"), Project: c.Query("project"), Level: c.Query("level"), Action: c.Query("action"),
+		Page: atoi(c.Query("page"), 1), PageSize: viewmodel.AuditPageSize,
+	}
+	q := a.Store.Ent.AuditLog.Query()
 	if f.Actor != "" {
 		q.Where(auditlog.Or(auditlog.ActorUserIDEQ(f.Actor), auditlog.ActorUsernameEQ(f.Actor)))
 	}
@@ -303,7 +306,13 @@ func (h *Admin) Audit(c fiber.Ctx) error {
 	if f.Action != "" {
 		q.Where(auditlog.ActionTypeEQ(auditlog.ActionType(f.Action)))
 	}
-	rows, err := q.All(c.Context())
+	total, err := q.Clone().Count(c.Context())
+	if err != nil {
+		return err
+	}
+	f.Total = total
+	f.Normalize()
+	rows, err := q.Order(ent.Desc(auditlog.FieldCreatedAt)).Offset((f.Page - 1) * f.PageSize).Limit(f.PageSize).All(c.Context())
 	if err != nil {
 		return err
 	}

@@ -222,6 +222,21 @@ textarea { min-height: 80px; font-family: var(--mono); font-size: .85rem }
 }
 .btn-danger:hover { background: #7f2323 }
 .btn-sm { padding: .28rem .6rem; font-size: .8rem }
+.btn[aria-disabled="true"] {
+	opacity: .4;
+	pointer-events: none;
+	cursor: default;
+}
+.pager {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: .75rem;
+	flex-wrap: wrap;
+	margin-top: .85rem;
+	padding-top: .75rem;
+	border-top: 1px solid var(--line);
+}
 
 /* Tables */
 table {

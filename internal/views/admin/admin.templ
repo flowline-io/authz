@@ -235,6 +235,14 @@ templ Playground(d viewmodel.PlaygroundData) {
 	}
 }
 
+templ pageLink(enabled bool, href, label string) {
+	if enabled {
+		<a class="btn btn-sm btn-secondary" href={ templ.SafeURL(href) }>{ label }</a>
+	} else {
+		<span class="btn btn-sm btn-secondary" aria-disabled="true">{ label }</span>
+	}
+}
+
 templ Audit(p viewmodel.Page, f viewmodel.AuditFilter, cols []string, rows []viewmodel.AdminRow) {
 	@layout.Admin(p) {
 		<div class="card">
@@ -264,6 +272,16 @@ templ Audit(p viewmodel.Page, f viewmodel.AuditFilter, cols []string, rows []vie
 		</div>
 		<div class="card">
 			@resourceTable(p.CSRF, cols, rows)
+			<div class="pager">
+				<span class="muted">{ f.RangeLabel() }</span>
+				if f.Pages() > 1 {
+					<div class="flex">
+						@pageLink(f.HasPrev(), f.PageURL(f.Page-1), "Previous")
+						<span class="muted">{ f.PageLabel() }</span>
+						@pageLink(f.HasNext(), f.PageURL(f.Page+1), "Next")
+					</div>
+				}
+			</div>
 		</div>
 	}
 }
